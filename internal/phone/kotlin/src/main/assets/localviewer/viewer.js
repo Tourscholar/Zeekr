@@ -120,14 +120,8 @@ function validate(bytes) {
 
 async function start() {
   const canvas = document.querySelector('canvas');
-  // Do NOT create the WebGL context yet. An alpha:false canvas is opaque
-  // black from context creation until the first presented frame, and a
-  // single white clear before the async fetch/parse does not survive
-  // compositing (preserveDrawingBuffer is off by default), so the stage
-  // sat black for the whole load. Until the context exists the canvas
-  // is transparent and the white page + loading label show through.
-  // The context is created below, after parse, in the same task as the
-  // first render, so no black frame is ever presented.
+  const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
+  if (!context) { window.modelStatus = -2; return; }
   const response = await fetch('/model.glb', { cache: 'no-store', credentials: 'omit', redirect: 'error' });
   check(response.ok);
   const bytes = await response.arrayBuffer();
@@ -191,12 +185,6 @@ async function start() {
     fill.position.set(x * radius, y * radius, z * radius);
     scene.add(fill);
   }
-  const context = canvas.getContext('webgl2', {
-    antialias: true, alpha: false, preserveDrawingBuffer: true,
-  });
-  if (!context) { window.modelStatus = -2; return; }
-  context.clearColor(1, 1, 1, 1);
-  context.clear(context.COLOR_BUFFER_BIT);
   const renderer = new Three.WebGLRenderer({ canvas, context, alpha: false });
   renderer.setClearColor(0xffffff, 1);
   renderer.shadowMap.enabled = true;
@@ -251,7 +239,6 @@ async function start() {
   addEventListener('resize', resize);
   resize();
   check(!context.isContextLost() && renderer.info.render.triangles > 0);
-  document.getElementById('loading')?.remove();
   window.modelStatus = 1;
 }
-start().catch(() => { document.getElementById('loading')?.remove(); window.modelStatus = -1; });
+start().catch(() => { window.modelStatus = -1; });
