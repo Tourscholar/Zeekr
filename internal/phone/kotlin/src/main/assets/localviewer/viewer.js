@@ -166,7 +166,7 @@ async function start() {
   scene.add(glow);
   model.traverse(node => { if (node.isMesh) node.castShadow = true; });
   scene.add(model, new Three.HemisphereLight(0xffffff, 0xb8c0cc, 1.6));
-  const key = new Three.DirectionalLight(0xffffff, 2.6);
+  const key = new Three.DirectionalLight(0xffffff, 2.35);
   key.position.set(radius * 1.4, radius * 2.2, radius * 0.9);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
@@ -186,7 +186,7 @@ async function start() {
     scene.add(fill);
   }
   const renderer = new Three.WebGLRenderer({ canvas, context, alpha: false });
-  renderer.setClearColor(0xf2f2f7, 1);
+  renderer.setClearColor(0xffffff, 1);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = 2; // PCFSoftShadowMap
   renderer.toneMapping = Three.ACESFilmicToneMapping;

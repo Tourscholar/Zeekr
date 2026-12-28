@@ -26,7 +26,7 @@ var (
 	ink    = s.Hex("#171A20") // carbon dark
 	soft   = s.Hex("#5C5E62") // pewter
 	slab   = s.Hex("#FFFFFF")
-	line   = s.Hex("#EEEEEE") // cloud gray hairline
+	line   = s.Hex("#F0F0F0") // cloud gray hairline
 	mint   = s.Hex("#34C759") // semantic only
 	accent = s.Hex("#3E6AE1") // electric blue, primary CTA only
 	amber  = s.Hex("#B94E07") // warning text, semantic only
@@ -54,11 +54,12 @@ func text(v string, size float32, col s.Color, weight s.Weight) {
 func gap(n float32)          { ui.Box().Style(s.Height(n), s.NoShrink(true)) }
 func (a *app) waiting() bool { return a.busy.Get() != "" }
 func (a *app) button(label string, primary bool, fn func()) {
-	back, fg := well, ink
+	// Tesla: carbon primary, white hairline secondary; blue is link-only.
+	back, fg := slab, ink
 	if primary {
-		back, fg = accent, slab
+		back, fg = ink, slab
 	}
-	ui.Row().Style(across, s.Height(48), s.Justify(s.Center), s.Background(back), s.Radius(4)).Role(ui.RoleButton).Focusable().Label(label).Disabled(a.waiting).OnClick(fn).Children(func() { text(label, 14, fg, s.Medium) })
+	ui.Row().Style(across, s.Height(48), s.Justify(s.Center), s.Background(back), s.BorderWidth(1), s.BorderColor(line), s.Radius(4)).Role(ui.RoleButton).Focusable().Label(label).Disabled(a.waiting).OnClick(fn).Children(func() { text(label, 14, fg, s.Medium) })
 }
 func (a *app) action(label string, fn func()) {
 	ui.Row().Style(s.Height(48), s.MinWidth(48), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleButton).Label(label).Focusable().Disabled(a.waiting).OnClick(fn).Children(func() { text(label, 15, soft, s.Medium) })
@@ -359,7 +360,7 @@ func (a *app) homePage() {
 	ui.Box().Style(full, s.MaxWidth(560), s.Background(bg)).Children(func() {
 		ui.Column().Style(
 			s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0),
-			s.Padding(4, 16, 2, 16), s.Background(bg),
+			s.Padding(4, 24, 2, 24), s.Background(bg),
 		).Children(func() {
 			a.hero(d)
 		})
@@ -391,7 +392,7 @@ func (a *app) homePage() {
 				// nothing of the hero may show through or around it.
 				ui.Column().Style(s.Width(s.Fill), s.Background(bg), s.Padding(8, 24, 48, 24)).Children(func() {
 					a.quickRow(d)
-					gap(18)
+					gap(8)
 					a.statusCards(d)
 				})
 			})
@@ -407,7 +408,7 @@ func (a *app) hero(d z.Status) {
 	})
 	gap(4)
 	ui.Row().Style(s.Align(s.End), s.Gap(5)).Children(func() {
-		ui.Text(num(d.Range, "")).Style(s.FontSize(40), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1), s.FontFeatures("tnum"))
+		ui.Text(num(d.Range, "")).Style(s.FontSize(40), s.TextColor(ink), s.FontWeight(s.Medium), s.LetterSpacing(-0.4), s.LineHeight(1.05), s.FontFeatures("tnum"))
 		ui.Text("km").Style(s.FontSize(16), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1), s.PaddingBottom(6))
 	})
 	updated := "尚未查询"
@@ -418,7 +419,8 @@ func (a *app) hero(d z.Status) {
 	if a.stale {
 		col = amber
 	}
-	text(updated+" · "+sleepLabel(d)+" · "+flag(d.Locked, "已锁车", "未锁车"), 14, col, s.Regular)
+	gap(2)
+	text(updated+" · "+sleepLabel(d)+" · "+flag(d.Locked, "已锁车", "未锁车"), 13, col, s.Regular)
 	if a.stale && !a.checked.IsZero() {
 		text("刷新失败，当前显示上次查询结果", 13, amber, s.Regular)
 	}
@@ -436,7 +438,7 @@ func (a *app) hero(d z.Status) {
 			if !show {
 				return
 			}
-			ui.Image(carBitmap()).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).AccessHidden(true)
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).AccessHidden(true)
 			if a.ensureCar() {
 				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label("极氪 001，拖动旋转车模，双指缩放，双击复位")
 			}
@@ -515,7 +517,7 @@ func (a *app) quickRow(d z.Status) {
 	for _, it := range items {
 		if it.action != "" && a.ctrlConfirm == it.action {
 			gap(12)
-			ui.Column().Style(cardSurface, s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Background(slab), s.BorderWidth(1), s.BorderColor(line), s.Radius(4), s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
 				text(it.confirm, 14, ink, s.Medium)
 				ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 					ui.Box().Style(s.Width(0), s.Grow(1)).Children(func() {
@@ -663,12 +665,14 @@ func (a *app) statusCards(d z.Status) {
 			key := it.key
 			onClick = func() { a.navigate("detail:" + key) }
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MinHeight(56), s.Align(s.Center), s.Gap(14), cardPress).
+		ui.Row().Style(s.Width(s.Fill), s.MinHeight(64), s.Align(s.Center), s.Gap(14), s.Padding(6, 0), cardPress).
 			Role(ui.RoleButton).Label(it.title+"，"+it.value).Focusable().OnClick(onClick).Children(func() {
-			glyphTint(it.icon, 20, "#393C41")
-			ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(1)).Children(func() {
-				text(it.title, 15, ink, s.Medium)
-				ui.Text(it.value).Style(s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.MaxLines(1), s.FontFeatures("tnum"))
+			ui.Row().Style(s.Width(24), s.Height(24), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+				glyphTint(it.icon, 20, "#393C41")
+			})
+			ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(2)).Children(func() {
+				ui.Text(it.title).Style(s.FontSize(15), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.25), s.LetterSpacing(0.1))
+				ui.Text(it.value).Style(s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.3), s.MaxLines(1), s.FontFeatures("tnum"))
 			})
 			glyphTint("chevron-right", 16, "#D0D1D2")
 		})
@@ -1365,7 +1369,7 @@ func glyph(key string, size int) { glyphTint(key, size, "#1C1C1E") }
 func glyphTint(key string, size int, stroke string) {
 	cacheKey := key + stroke
 	if icons[cacheKey] == nil {
-		icons[cacheKey], _ = ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="` + stroke + `" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">` + paths[key] + `</svg>`))
+		icons[cacheKey], _ = ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="` + stroke + `" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">` + paths[key] + `</svg>`))
 	}
 	ui.Image(icons[cacheKey]).Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 }
