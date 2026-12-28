@@ -1171,7 +1171,7 @@ func (a *app) picPage() {
 	if n > 5 {
 		n = 5
 	}
-	ui.Box().Style(full, s.Background(s.Hex("#000000"))).
+	ui.Box().Style(full, s.Background(s.Hex("#0B0B0D"))).
 		Role(ui.RoleButton).Label("关闭预览，左右滑动切换视角").Focusable().
 		OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
@@ -1198,29 +1198,37 @@ func (a *app) picPage() {
 			}
 			a.navigate("map")
 		}).Children(func() {
-		if bmp := a.sentryBmps[d.SentryPics[i]]; bmp != nil {
-			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
-		} else {
-			ui.Column().Style(full, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				text("图片加载中…", 14, slab, s.Regular)
-			})
-		}
-		ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Top(12), s.Align(s.Center), s.Gap(10)).Children(func() {
-			a.iconAction("chevron-left", "返回", func() { a.navigate("map") })
-			label := picLabel(d, i)
-			if ts := picTimeText(d.SentryPicTime); ts != "" {
-				label += " · " + ts
+		// Photo sits inset with breathing room (rounded, contain)
+		// instead of bleeding edge-to-edge against pure black.
+		ui.Box().Style(s.Position(s.Absolute), s.Left(16), s.Right(16), s.Top(76), s.Bottom(56),
+			s.Radius(18), s.Overflow(s.Clip), s.Background(s.Hex("#1C1C1E"))).Children(func() {
+			if bmp := a.sentryBmps[d.SentryPics[i]]; bmp != nil {
+				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+			} else {
+				ui.Column().Style(full, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					text("图片加载中…", 14, s.Hex("#AEAEB2"), s.Regular)
+				})
 			}
-			text(label, 15, slab, s.Medium)
 		})
-		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(18),
-			s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
-			for j := 0; j < n; j++ {
-				c := s.Hex("#66FFFFFF")
-				if j == i {
-					c = slab
+		ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Right(16), s.Top(16), s.Align(s.Center), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Height(36), s.Width(36), s.Radius(999), s.Background(s.Hex("#2C2C2E")),
+				s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleButton).Label("返回").Focusable().
+				OnClick(func() { a.navigate("map") }).Children(func() { glyphTint("chevron-left", 18, "#F2F2F7") })
+			ui.Column().Style(s.Gap(1)).Children(func() {
+				text(picLabel(d, i), 15, s.Hex("#F2F2F7"), s.Medium)
+				if ts := picTimeText(d.SentryPicTime); ts != "" {
+					text(ts, 12, s.Hex("#8E8E93"), s.Regular)
 				}
-				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(c))
+			})
+		})
+		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(22),
+			s.Align(s.Center), s.Justify(s.Center), s.Gap(7)).Children(func() {
+			for j := 0; j < n; j++ {
+				c := s.Hex("#48484A")
+				if j == i {
+					c = s.Hex("#F2F2F7")
+				}
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(c))
 			}
 		})
 	})
