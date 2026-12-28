@@ -459,6 +459,36 @@ def _diag_line(name, result, vin):
     return line
 
 
+def _sentry_pics(data):
+    """Extract parking/sentry photo URLs from pic/list payloads.
+
+    Shape per upstream catalog: {encrypt, pics:[{...}], recordTime}
+    or queryPhotoList {photos:[...]}. URL field names vary, so collect
+    http(s) strings from pic/photo entries (bounded, deduped)."""
+    urls, stamp = [], None
+    def walk(node, depth=0):
+        nonlocal stamp
+        if depth > 6 or len(urls) >= 8:
+            return
+        if isinstance(node, dict):
+            for k, v in node.items():
+                lk = str(k).lower()
+                if lk in ('recordtime', 'displaytime', 'phototime',
+                          'capturetime', 'createTime'.lower()) and v:
+                    stamp = stamp or str(v)[:19]
+                elif isinstance(v, str) and v.startswith(('http://', 'https://')) \
+                        and any(s in lk for s in ('url', 'pic', 'photo', 'image', 'thumb')):
+                    if v not in urls:
+                        urls.append(v)
+                else:
+                    walk(v, depth + 1)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item, depth + 1)
+    walk(data)
+    return urls, stamp
+
+
 async def _history_extras(client, vin):
     """Best-effort trip/charge/sentry extras over the SMS session.
 
@@ -526,6 +556,13 @@ async def _history_extras(client, vin):
             ('sentinelPhotoList', 'POST',
              '/ms-vehicle-guard/api/v1.0/sentinel/queryPhotoList', {})):
         data = await probe(name, method, path, payload=payload)
+        if data and name in ('sentinelPicList', 'sentinelPhotoList') \
+                and not out.get('SentryPics'):
+            pics, stamp = _sentry_pics(data)
+            if pics:
+                out['SentryPics'] = pics
+                if stamp:
+                    out['SentryPicTime'] = stamp
         if data and out.get('Sentry') is None:
             out['Sentry'] = _sentry_value(_deep_value(
                 data, {'vstdModeState', 'sentryMode', 'sentryModeState',

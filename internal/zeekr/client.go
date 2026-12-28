@@ -33,6 +33,8 @@ type Status struct {
 	ServiceWarning, TyreWarning                                        *bool
 	MonthMileage, MonthAvgEC, LastChargeKWh, LastChargeMinutes         *float64
 	LastChargeTime                                                     string
+	SentryPics                                                         []string
+	SentryPicTime                                                      string
 	Diag                                                               string
 	Updated                                                            time.Time
 	Latitude, Longitude, Altitude                                      *float64

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 
@@ -38,6 +40,8 @@ type app struct {
 	placeAddress             string
 	mapCache                 staticMapCache
 	mapBmp                   *ui.Bitmap
+	sentryBmp                *ui.Bitmap
+	sentryPicURL             string
 	looking, looked, booting bool
 	stale                    bool
 	checked                  time.Time
@@ -245,6 +249,7 @@ func (a *app) refresh() {
 			a.accept(status, time.Now())
 			a.booting = false
 			a.locate()
+			a.fetchSentryPic()
 			a.publishBackscreen()
 			a.redraw()
 		}, nil
@@ -350,6 +355,40 @@ func (a *app) fetchMapPreview(lat, lon float64) {
 	}()
 }
 
+// fetchSentryPic downloads the latest parking/sentry photo (first URL
+// from pic/list) once per URL for the sentry detail page.
+func (a *app) fetchSentryPic() {
+	if len(a.status.SentryPics) == 0 || a.status.SentryPics[0] == a.sentryPicURL {
+		return
+	}
+	url := a.status.SentryPics[0]
+	a.sentryPicURL = url
+	c := ui.Current()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			return
+		}
+		c.Post(func() {
+			if bmp, derr := ui.DecodeBitmap(body); derr == nil {
+				a.sentryBmp = bmp
+				a.redraw()
+			}
+		})
+	}()
+}
+
 // flashTest sends the flash-lights command exactly once and
 // surfaces the gateway code/msg (no tokens, no VIN).
 func (a *app) flashTest() { a.sendControl("flash", "闪灯") }
@@ -417,12 +456,18 @@ func controlReached(action string, d z.Status) bool {
 func applyOptimistic(action string, d *z.Status) {
 	set := func(p **bool, on bool) { v := on; *p = &v }
 	switch action {
-	case "lock": set(&d.Locked, true)
-	case "unlock": set(&d.Locked, false)
-	case "ac_on": set(&d.AC, true)
-	case "ac_off": set(&d.AC, false)
-	case "sentry_on": set(&d.Sentry, true)
-	case "sentry_off": set(&d.Sentry, false)
+	case "lock":
+		set(&d.Locked, true)
+	case "unlock":
+		set(&d.Locked, false)
+	case "ac_on":
+		set(&d.AC, true)
+	case "ac_off":
+		set(&d.AC, false)
+	case "sentry_on":
+		set(&d.Sentry, true)
+	case "sentry_off":
+		set(&d.Sentry, false)
 	}
 }
 
@@ -432,25 +477,34 @@ func applyOptimistic(action string, d *z.Status) {
 func (a *app) calibrateOnce(action string) {
 	a.pollGen++
 	gen := a.pollGen
-	if len(a.vehicles) == 0 { return }
+	if len(a.vehicles) == 0 {
+		return
+	}
 	v := a.vehicles[a.index]
 	c := ui.Current()
 	go func() {
 		time.Sleep(8 * time.Second)
 		status, err := a.client.Status(context.Background(), v)
-		if err != nil { return }
+		if err != nil {
+			return
+		}
 		c.Post(func() {
-			if gen != a.pollGen { return }
+			if gen != a.pollGen {
+				return
+			}
 			changed := false
 			merge := func(dst **bool, src *bool) {
-				if src != nil && (*dst == nil || **dst != *src) { *dst = src; changed = true }
+				if src != nil && (*dst == nil || **dst != *src) {
+					*dst = src
+					changed = true
+				}
 			}
 			merge(&a.status.Locked, status.Locked)
 			merge(&a.status.AC, status.AC)
 			merge(&a.status.Sentry, status.Sentry)
 			if changed {
 				if !controlReached(action, a.status) {
-					labels := map[string]string{"lock":"锁车","unlock":"解锁","ac_on":"开启空调","ac_off":"关闭空调","sentry_on":"开启哨兵","sentry_off":"关闭哨兵"}
+					labels := map[string]string{"lock": "锁车", "unlock": "解锁", "ac_on": "开启空调", "ac_off": "关闭空调", "sentry_on": "开启哨兵", "sentry_off": "关闭哨兵"}
 					if label, ok := labels[action]; ok {
 						a.ctrlResult = label + "指令已接受，但车况未变化，请下拉刷新核对"
 					}

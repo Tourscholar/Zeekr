@@ -854,34 +854,38 @@ func (a *app) detailPage(key string) {
 				row("充电口盖", flag(d.ChargeLidClosed, "已关闭", "未关闭"))
 			})
 			diagSection(d.Diag)
-			section("车控", func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(10, 0), s.Gap(10)).Children(func() {
-					text("闪灯寻车；锁车与空调在首页快捷排操作。", 13, soft, s.Regular)
-					if a.flashConfirm {
-						text("确认发送？车辆会闪灯。", 14, ink, s.Medium)
-						ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-							ui.Box().Style(s.Width(0), s.Grow(1)).Children(func() {
-								a.button("取消", false, func() { a.flashConfirm = false; a.redraw() })
-							})
-							ui.Box().Style(s.Width(0), s.Grow(1)).Children(func() {
-								a.button("确认闪灯", true, func() { a.flashConfirm = false; a.flashTest() })
-							})
+			section("驻车图片", func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(10, 0), s.Gap(8)).Children(func() {
+					if a.sentryBmp != nil {
+						ui.Box().Style(s.Width(s.Fill), s.Height(200), s.Radius(16), s.Overflow(s.Clip)).Children(func() {
+							ui.Image(a.sentryBmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
 						})
+						if d.SentryPicTime != "" {
+							text("拍摄于 "+d.SentryPicTime, 12, soft, s.Regular)
+						}
+					} else if len(d.SentryPics) > 0 {
+						text("驻车图片加载中…", 13, soft, s.Regular)
 					} else {
-						a.button("闪灯寻车", false, func() { a.flashConfirm = true; a.flashResult = ""; a.redraw() })
+						text("暂无驻车图片", 13, soft, s.Regular)
 					}
-					if a.flashResult != "" {
-						text(a.flashResult, 13, soft, s.Regular)
-					}
-					a.notice()
 				})
 			})
-			a.detailCard("门窗", "lock", closedSummary(d.DoorsClosed, d.WindowsClosed, d.TrunkClosed, d.HoodClosed), [][2]string{
-				{"四门", flag(d.DoorsClosed, "已关闭", "有门未关")}, {"车窗", flag(d.WindowsClosed, "已关闭", "有窗未关")},
-				{"后备厢", flag(d.TrunkClosed, "已关闭", "未关闭")}, {"前机盖", flag(d.HoodClosed, "已关闭", "未关闭")},
-				{"左前窗开度", num(d.WindowPosFL, "%")}, {"右前窗开度", num(d.WindowPosFR, "%")},
-				{"左后窗开度", num(d.WindowPosRL, "%")}, {"右后窗开度", num(d.WindowPosRR, "%")},
-				{"遮阳帘", flag(d.CurtainOpen, "已打开", "已关闭")}, {"天窗", flag(d.SunroofOpen, "已打开", "已关闭")},
+			section("门窗", func() {
+				row("四门", flag(d.DoorsClosed, "已关闭", "有门未关"))
+				hairline()
+				row("车窗", flag(d.WindowsClosed, "已关闭", "有窗未关"))
+				hairline()
+				row("后备厢", flag(d.TrunkClosed, "已关闭", "未关闭"))
+				hairline()
+				row("前机盖", flag(d.HoodClosed, "已关闭", "未关闭"))
+				hairline()
+				row("左前窗开度", num(d.WindowPosFL, "%"))
+				hairline()
+				row("右前窗开度", num(d.WindowPosFR, "%"))
+				hairline()
+				row("左后窗开度", num(d.WindowPosRL, "%"))
+				hairline()
+				row("右后窗开度", num(d.WindowPosRR, "%"))
 			})
 		case "tyre":
 			summary := "未知"
@@ -1225,7 +1229,6 @@ func glyphTint(key string, size int, stroke string) {
 	}
 	ui.Image(icons[cacheKey]).Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 }
-
 
 func (a *app) detailCard(title, key, summary string, details [][2]string) {
 	open := ui.NewSignal(a.expanded == key)
