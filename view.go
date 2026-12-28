@@ -393,7 +393,7 @@ func (a *app) homePage() {
 				// MinHeight ≥ viewport so the sheet can always
 				// scroll fully to the top; otherwise short content
 				// leaves a large blank band above quickRow.
-				ui.Column().Style(s.Width(s.Fill), s.MinHeight(900), s.Background(bg), s.Padding(8, 24, 48, 24)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinHeight(900), s.Background(bg), s.Padding(8, 24, 32, 24)).Children(func() {
 					a.quickRow(d)
 					gap(8)
 					a.statusCards(d)
@@ -690,7 +690,11 @@ func (a *app) statusCards(d z.Status) {
 		if gi == 0 {
 			gap(20)
 		} else {
-			gap(26)
+			// Elastic group spacing: absorbs the sheet's
+			// MinHeight slack so it distributes between
+			// groups instead of pooling as bottom blank;
+			// shrinks back when the confirm bar expands.
+			ui.Box().Style(s.Width(s.Fill), s.Height(0), s.Grow(1), s.MinHeight(26))
 		}
 		ui.Text(g.title).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LetterSpacing(0.6), s.LineHeight(1.2))
 		gap(6)
@@ -702,7 +706,7 @@ func (a *app) statusCards(d z.Status) {
 				key := it.key
 				onClick = func() { a.navigate("detail:" + key) }
 			}
-			ui.Row().Style(s.Width(s.Fill), s.MinHeight(64), s.Align(s.Center), s.Gap(14), s.Padding(6, 0), cardPress).
+			ui.Row().Style(s.Width(s.Fill), s.MinHeight(72), s.Align(s.Center), s.Gap(14), s.Padding(6, 0), cardPress).
 				Role(ui.RoleButton).Label(it.title + "，" + it.value).Focusable().OnClick(onClick).Children(func() {
 				ui.Row().Style(s.Width(24), s.Height(24), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 					glyphTint(it.icon, it.iconSize, "#393C41")
