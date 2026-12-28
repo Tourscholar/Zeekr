@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-const phone = "13800000000"
+const phone = "13000000000"
 const code = "000000"
 
 func TestReadOnly(t *testing.T) {
 	ctx := context.Background()
 	steps := []struct{ op, body, reply string }{
-		{"sendCode", `{"phone":"13800000000"}`, `{"session":{"device":"x"}}`},
-		{"login", `{"phone":"13800000000","code":"000000","session":{"device":"x"}}`, `{"session":{"mock":1}}`},
+		{"sendCode", `{"phone":"13000000000"}`, `{"session":{"device":"x"}}`},
+		{"login", `{"phone":"13000000000","code":"000000","session":{"device":"x"}}`, `{"session":{"mock":1}}`},
 		{"vehicles", `{"session":{"mock":1}}`, `{"vehicles":[{"ID":"a","Name":"7X"}],"session":{"mock":2}}`},
 		{"status", `{"session":{"mock":2},"id":"a"}`, `{"status":{"Battery":0,"Range":321,"PressureFL":245,"Locked":false,"Charging":null,"Updated":"2026-01-01T00:00:00Z"}}`},
 		{"vehicles", `{"session":{"mock":2}}`, `{"error":"expired"}`},
@@ -102,7 +102,7 @@ func TestFlashRidesStatusOpAndSurfacesProviderError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ops) != 2 || !strings.HasPrefix(ops[1], `status:{"session":{"mock":1},"id":"a","flash":true}`) {
+	if len(ops) != 2 || !strings.HasPrefix(ops[1], `status:{"session":{"mock":1},"id":"a","control":"flash"}`) {
 		t.Fatalf("flash must ride status op with marker: %v", ops)
 	}
 	if res.Kind != "provider" || res.Code != "provider" ||

@@ -552,6 +552,9 @@ async def _run(op, req):
     # sent op="flash" and was rejected before reaching Python).
     if op == 'status' and req.get('flash'):
         op = 'flash'
+    control = req.get('control') if op == 'status' else None
+    if control:
+        op = 'flash'  # same single-send control path, action below
     client = ZeekrSmsApiClient(_Session())
     if op in ('sendCode', 'login'):
         phone = req['phone']
@@ -592,13 +595,39 @@ async def _run(op, req):
                 return {'flash': {'code': 'no-vehicle', 'kind': 'provider',
                                   'msg': 'selected vehicle not in list'},
                         'session': client.get_token_storage()}
+            # Formal control actions; serviceId/parameters per
+            # upstream zeekr_ha (lock.py / coordinator climate /
+            # button flash). Flash is device-verified accepted;
+            # lock/AC parameters await on-car confirmation.
+            temp = req.get('temp')
+            temp = float(temp) if isinstance(temp, (int, float)) \
+                and 16 <= float(temp) <= 32 else 22.0
+            actions = {
+                'flash': ('start', 'RHL',
+                          [{'key': 'rhl', 'value': 'light-flash'}]),
+                'lock': ('start', 'RDL',
+                         [{'key': 'door', 'value': 'all'}]),
+                'unlock': ('stop', 'RDU',
+                           [{'key': 'door', 'value': 'all'}]),
+                'ac_on': ('start', 'ZAF',
+                          [{'key': 'AC', 'value': 'true'},
+                           {'key': 'AC.temp', 'value': str(temp)},
+                           {'key': 'AC.duration', 'value': '15'}]),
+                'ac_off': ('start', 'ZAF',
+                           [{'key': 'AC', 'value': 'false'}]),
+            }
+            spec = actions.get(control or 'flash')
+            if spec is None:
+                return {'control': {'code': 'bad-action', 'kind': 'provider',
+                                    'msg': 'unknown control action'},
+                        'session': client.get_token_storage()}
+            command, service_id, params = spec
             try:
                 await client._require_gw3_token()
                 reply = await client._gw3(
                     'POST', '/ms-remote-control/v1.0/remoteControl/control',
-                    payload={'command': 'start', 'serviceId': 'RHL',
-                             'setting': {'serviceParameters': [
-                                 {'key': 'rhl', 'value': 'light-flash'}]}},
+                    payload={'command': command, 'serviceId': service_id,
+                             'setting': {'serviceParameters': params}},
                     vin=selected.vin, token=client._new_access_token,
                     retry=False)
             except Exception as exc:
@@ -622,8 +651,9 @@ async def _run(op, req):
             else:
                 # Includes 079001 SDK-gate business rejections.
                 kind = 'business'
-            return {'flash': {'code': code, 'msg': msg,
-                              'http': http, 'kind': kind},
+            key = 'control' if control else 'flash'
+            return {key: {'code': code, 'msg': msg,
+                          'http': http, 'kind': kind},
                     'session': client.get_token_storage()}
         if op == 'vehicles':
             result = {'vehicles': _private_names(vehicles)}

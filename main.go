@@ -46,6 +46,11 @@ type app struct {
 	// holds the gateway code/msg for screenshot reporting.
 	flashConfirm bool
 	flashResult  string
+	// ctrlConfirm arms one formal control action from the home
+	// quick row (flash/lock/unlock/ac_on/ac_off); ctrlResult holds
+	// the gateway reply for display under the row.
+	ctrlConfirm string
+	ctrlResult  string
 }
 
 func localClient() *z.Client {
@@ -232,7 +237,14 @@ func (a *app) refresh() {
 			return nil, err
 		}
 		warning := a.save()
-		return func() { a.warning = warning; a.accept(status, time.Now()); a.booting = false; a.locate(); a.publishBackscreen(); a.redraw() }, nil
+		return func() {
+			a.warning = warning
+			a.accept(status, time.Now())
+			a.booting = false
+			a.locate()
+			a.publishBackscreen()
+			a.redraw()
+		}, nil
 	})
 }
 
@@ -335,24 +347,41 @@ func (a *app) fetchMapPreview(lat, lon float64) {
 	}()
 }
 
-// flashTest sends the harmless flash-lights command exactly once
-// and surfaces the gateway code/msg (no tokens, no VIN).
-func (a *app) flashTest() {
+// flashTest sends the flash-lights command exactly once and
+// surfaces the gateway code/msg (no tokens, no VIN).
+func (a *app) flashTest() { a.sendControl("flash", "闪灯") }
+
+// sendControl fires one formal control action after the in-UI
+// second confirmation, then refreshes status so lock/AC state
+// reflects the car. Single send; errors surface verbatim.
+func (a *app) sendControl(action, label string) {
 	if len(a.vehicles) == 0 {
 		return
 	}
 	v := a.vehicles[a.index]
-	a.job("正在发送闪灯指令", func(ctx context.Context) (func(), error) {
-		res, err := a.client.Flash(ctx, v)
+	temp := 22.0
+	if a.status.TargetTemp != nil && *a.status.TargetTemp >= 16 && *a.status.TargetTemp <= 32 {
+		temp = *a.status.TargetTemp
+	}
+	a.job("正在发送"+label+"指令", func(ctx context.Context) (func(), error) {
+		res, err := a.client.Control(ctx, v, action, temp)
 		if err != nil {
 			return nil, err
 		}
 		warning := a.save()
 		return func() {
 			a.warning = warning
-			a.flashResult = fmt.Sprintf("闪灯指令返回 kind=%s http=%d code=%s msg=%s",
-				res.Kind, res.HTTP, res.Code, res.Msg)
-			a.redraw()
+			if res.Kind == "accepted" {
+				a.ctrlResult = label + "指令已接受，正在刷新车况"
+				a.flashResult = a.ctrlResult
+				a.redraw()
+				a.refresh()
+			} else {
+				a.ctrlResult = fmt.Sprintf("%s失败 kind=%s http=%d code=%s msg=%s",
+					label, res.Kind, res.HTTP, res.Code, res.Msg)
+				a.flashResult = a.ctrlResult
+				a.redraw()
+			}
 		}, nil
 	})
 }

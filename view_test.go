@@ -83,9 +83,9 @@ func TestDashboardCards(t *testing.T) {
 			if !(energy.X < trip.X && cabin.X == energy.X && charge.X == trip.X) {
 				t.Fatalf("cards not in two columns: %+v %+v %+v %+v", energy, trip, cabin, charge)
 			}
-			if _, found := view.Find("寻车"); found {
-				t.Fatal("find-car row should be gone from the dashboard")
-			}
+			// Formal control quick row: lock / AC / flash tappable.
+			bounds("闪灯")
+			bounds("空调")
 			if _, found := view.Find("3D"); found {
 				t.Fatal("3D hint pill should be gone; the hero car is live")
 			}

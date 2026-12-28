@@ -441,24 +441,74 @@ func (a *app) hero(d z.Status) {
 	})
 }
 
+// quickRow is the home control row: lock / AC / flash are real
+// controls (tap -> confirm bar -> send), window stays read-only
+// status. Icons only, no disc; active states use accent tint.
 func (a *app) quickRow(d z.Status) {
-	items := []struct{ icon, label, value string }{
-		{"lock", "车锁", flag(d.Locked, "已锁", "未锁")},
-		{"window", "车窗", flag(d.WindowsClosed, "已关闭", "未关严")},
-		{"car", "后备箱", flag(d.TrunkClosed, "已关闭", "未关闭")},
-		{"bolt", "充电口", chargeText(d.Charging, d.Plugged)},
+	type item struct {
+		icon, label, value, action, confirm string
+		active                              bool
+	}
+	lockAction, lockConfirm := "lock", "确认锁车？四门将上锁。"
+	if d.Locked != nil && *d.Locked {
+		lockAction, lockConfirm = "unlock", "确认解锁？四门将解锁。"
+	}
+	acAction, acConfirm := "ac_on", "确认开启空调？"
+	if d.AC != nil && *d.AC {
+		acAction, acConfirm = "ac_off", "确认关闭空调？"
+	}
+	items := []item{
+		{"lock", "车锁", flag(d.Locked, "已锁", "未锁"), lockAction, lockConfirm, d.Locked != nil && *d.Locked},
+		{"snow", "空调", flag(d.AC, "已开启", "未开启"), acAction, acConfirm, d.AC != nil && *d.AC},
+		{"bolt", "闪灯", "寻车", "flash", "确认闪灯寻车？车辆会闪灯。", false},
+		{"window", "车窗", flag(d.WindowsClosed, "已关闭", "未关严"), "", "", false},
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		for _, it := range items {
-			ui.Column().Style(s.Width(0), s.Grow(1), s.Align(s.Center), s.Gap(5)).Children(func() {
-				ui.Row().Style(s.Width(52), s.Height(52), s.Radius(999), s.Background(slab), s.BorderWidth(0.75), s.BorderColor(line), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					glyphTint(it.icon, 22, "#1C1C1E")
+			it := it
+			tint := "#8E8E93"
+			if it.active {
+				tint = "#007AFF"
+			}
+			col := ui.Column().Style(s.Width(0), s.Grow(1), s.Align(s.Center), s.Gap(5))
+			if it.action != "" {
+				col = col.Role(ui.RoleButton).Label(it.label + "，" + it.value).Focusable().Disabled(a.waiting).OnClick(func() {
+					a.ctrlConfirm = it.action
+					a.ctrlResult = ""
+					a.redraw()
+				})
+			}
+			col.Children(func() {
+				ui.Row().Style(s.Width(52), s.Height(40), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					glyphTint(it.icon, 26, tint)
 				})
 				ui.Text(it.label).Style(s.FontSize(13), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.2), s.MarginTop(2))
 				ui.Text(it.value).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.2))
 			})
 		}
 	})
+	for _, it := range items {
+		if it.action != "" && a.ctrlConfirm == it.action {
+			gap(12)
+			ui.Column().Style(cardSurface, s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
+				text(it.confirm, 14, ink, s.Medium)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+					ui.Box().Style(s.Width(0), s.Grow(1)).Children(func() {
+						a.button("取消", false, func() { a.ctrlConfirm = ""; a.redraw() })
+					})
+					ui.Box().Style(s.Width(0), s.Grow(1)).Children(func() {
+						action, label := it.action, it.label
+						a.button("确认"+label, true, func() { a.ctrlConfirm = ""; a.sendControl(action, label) })
+					})
+				})
+			})
+		}
+	}
+	if a.ctrlResult != "" {
+		gap(10)
+		text(a.ctrlResult, 13, soft, s.Regular)
+	}
+	a.notice()
 }
 
 var cardSurface = s.Of(s.Background(slab), s.Radius(22), s.BorderWidth(1), s.BorderColor(line))
@@ -779,9 +829,9 @@ func (a *app) detailPage(key string) {
 				row("充电口盖", flag(d.ChargeLidClosed, "已关闭", "未关闭"))
 			})
 			diagSection(d.Diag)
-			section("车控测试", func() {
+			section("车控", func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(10, 0), s.Gap(10)).Children(func() {
-					text("只发送一次闪灯寻车指令，不解锁、不开窗。", 13, soft, s.Regular)
+					text("闪灯寻车；锁车与空调在首页快捷排操作。", 13, soft, s.Regular)
 					if a.flashConfirm {
 						text("确认发送？车辆会闪灯。", 14, ink, s.Medium)
 						ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
@@ -793,7 +843,7 @@ func (a *app) detailPage(key string) {
 							})
 						})
 					} else {
-						a.button("测试闪灯", false, func() { a.flashConfirm = true; a.flashResult = ""; a.redraw() })
+						a.button("闪灯寻车", false, func() { a.flashConfirm = true; a.flashResult = ""; a.redraw() })
 					}
 					if a.flashResult != "" {
 						text(a.flashResult, 13, soft, s.Regular)

@@ -95,6 +95,10 @@ type request struct {
 	// sendCode/login/vehicles/status and rejects unknown ops before
 	// they reach Python (the 0.10.17 generic failure).
 	Flash bool `json:"flash,omitempty"`
+	// Control names a formal remote-control action (flash/lock/
+	// unlock/ac_on/ac_off), riding the same whitelisted status op.
+	Control string  `json:"control,omitempty"`
+	Temp    float64 `json:"temp,omitempty"`
 }
 type response struct {
 	Error    string          `json:"error,omitempty"`
@@ -102,6 +106,7 @@ type response struct {
 	Vehicles []Vehicle       `json:"vehicles,omitempty"`
 	Status   *Status         `json:"status,omitempty"`
 	Flash    *FlashResult    `json:"flash,omitempty"`
+	Control  *FlashResult    `json:"control,omitempty"`
 }
 
 // FlashResult is the gateway reply to the harmless flash-lights
@@ -159,7 +164,7 @@ func (c *Client) call(ctx context.Context, op string, in request) (response, err
 		case errors.Is(err, ErrRateLimited):
 			return out, ErrRateLimited
 		default:
-			if in.Flash {
+			if in.Flash || in.Control != "" {
 				// The probe exists to surface the real failure:
 				// host/provider errors must not collapse into the
 				// generic network message.
@@ -191,7 +196,7 @@ func (c *Client) call(ctx context.Context, op string, in request) (response, err
 	case "sms":
 		return response{}, errors.New("验证码发送失败，请稍后重试")
 	default:
-		if in.Flash {
+		if in.Flash || in.Control != "" {
 			return response{Flash: &FlashResult{
 				Code: "error:" + sanitizeDiag(out.Error), Kind: "provider",
 				Msg: "provider returned error",
@@ -281,9 +286,17 @@ func (c *Client) Status(ctx context.Context, v Vehicle) (Status, error) {
 	return *out.Status, nil
 }
 
-// Flash sends the single harmless flash-lights command (find-car
-// probe) for a bound vehicle and reports the gateway code/msg.
+// Flash sends the flash-lights command (find-car) for a bound vehicle.
 func (c *Client) Flash(ctx context.Context, v Vehicle) (FlashResult, error) {
+	return c.Control(ctx, v, "flash", 0)
+}
+
+// Control sends one formal remote-control action (flash/lock/unlock/
+// ac_on/ac_off) exactly once over the SMS session and reports the
+// gateway code/msg. It rides the whitelisted "status" op with the
+// control marker; see request.Control. The Python bridge maps the
+// action to its serviceId parameters (upstream zeekr_ha).
+func (c *Client) Control(ctx context.Context, v Vehicle, action string, temp float64) (FlashResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.session == nil {
@@ -292,22 +305,24 @@ func (c *Client) Flash(ctx context.Context, v Vehicle) (FlashResult, error) {
 	if !c.bound[v.ID] {
 		return FlashResult{}, errors.New("请刷新已绑定车辆列表后重试")
 	}
-	// Rides the whitelisted "status" op with the flash marker; see
-	// request.Flash. The Python bridge maps it back to the probe.
-	out, err := c.call(ctx, "status", request{Session: c.session, ID: v.ID, Flash: true})
+	out, err := c.call(ctx, "status", request{Session: c.session, ID: v.ID, Control: action, Temp: temp})
 	if err != nil {
 		return FlashResult{}, err
 	}
-	if out.Flash == nil {
+	res := out.Control
+	if res == nil {
+		res = out.Flash
+	}
+	if res == nil {
 		return FlashResult{}, errResponse
 	}
-	out.Flash.Code = sanitizeDiag(out.Flash.Code)
-	out.Flash.Msg = sanitizeDiag(out.Flash.Msg)
-	out.Flash.Kind = sanitizeDiag(out.Flash.Kind)
+	res.Code = sanitizeDiag(res.Code)
+	res.Msg = sanitizeDiag(res.Msg)
+	res.Kind = sanitizeDiag(res.Kind)
 	if out.Session != nil {
 		c.session = out.Session
 	}
-	return *out.Flash, nil
+	return *res, nil
 }
 
 // Export returns confidential JSON for encrypted storage by the caller.
