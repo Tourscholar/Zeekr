@@ -615,12 +615,14 @@ async def _run(op, req):
                            {'key': 'AC.duration', 'value': '15'}]),
                 'ac_off': ('start', 'ZAF',
                            [{'key': 'AC', 'value': 'false'}]),
-                # Sentry per upstream zeekr_ha switch.py (RSM;
-                # payload not fully documented upstream).
+                # Sentry RSM: on = start/rsm=6 (zeekr_ha). Off is
+                # stop with the SAME rsm=6 (borconi/openzeekr
+                # Command.SENTINEL_OFF); zeekr_ha's stop/rsm=0 was
+                # accepted on-car but never disarmed (0.10.21/22).
                 'sentry_on': ('start', 'RSM',
                               [{'key': 'rsm', 'value': '6'}]),
                 'sentry_off': ('stop', 'RSM',
-                               [{'key': 'rsm', 'value': '0'}]),
+                               [{'key': 'rsm', 'value': '6'}]),
             }
             spec = actions.get(control or 'flash')
             if spec is None:

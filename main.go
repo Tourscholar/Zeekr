@@ -418,7 +418,7 @@ func (a *app) pollAfterControl(action string) {
 	gen := a.pollGen
 	c := ui.Current()
 	go func() {
-		for _, delay := range []time.Duration{3 * time.Second, 4 * time.Second, 5 * time.Second, 7 * time.Second, 10 * time.Second} {
+		for _, delay := range []time.Duration{3 * time.Second, 4 * time.Second, 5 * time.Second, 7 * time.Second, 10 * time.Second, 12 * time.Second} {
 			time.Sleep(delay)
 			done := make(chan bool, 1)
 			c.Post(func() {
@@ -433,6 +433,24 @@ func (a *app) pollAfterControl(action string) {
 				return
 			}
 		}
+		// Accepted but never reported back: say so instead of
+		// leaving the old state looking like a silent failure
+		// (sentry-off rsm=0 did exactly that on-car).
+		time.Sleep(6 * time.Second)
+		c.Post(func() {
+			if gen != a.pollGen || controlReached(action, a.status) {
+				return
+			}
+			labels := map[string]string{
+				"lock": "锁车", "unlock": "解锁", "ac_on": "开启空调",
+				"ac_off": "关闭空调", "sentry_on": "开启哨兵",
+				"sentry_off": "关闭哨兵",
+			}
+			if label, ok := labels[action]; ok {
+				a.ctrlResult = label + "指令已接受，但车况未变化，请下拉刷新核对"
+				a.redraw()
+			}
+		})
 	}()
 }
 
