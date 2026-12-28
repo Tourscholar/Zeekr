@@ -379,8 +379,12 @@ func (a *app) sendControl(action, label string) {
 				// feedback. Poll until the car reports the change.
 				a.ctrlResult = ""
 				a.flashResult = ""
+				// Optimistic: flip the icon now like the official
+				// app; one silent calibration later, no polling
+				// full-page refreshes.
+				applyOptimistic(action, &a.status)
 				a.redraw()
-				a.pollAfterControl(action)
+				a.calibrateOnce(action)
 			} else {
 				a.ctrlResult = fmt.Sprintf("%s失败 kind=%s http=%d code=%s msg=%s",
 					label, res.Kind, res.HTTP, res.Code, res.Msg)
@@ -409,45 +413,48 @@ func controlReached(action string, d z.Status) bool {
 	return ok && w.field != nil && *w.field == w.on
 }
 
-// pollAfterControl refreshes repeatedly after an accepted command:
-// the car takes seconds to apply and report, so one immediate
-// refresh (the old behaviour) almost always showed the old state
-// and forced a manual pull-to-refresh.
-func (a *app) pollAfterControl(action string) {
+// applyOptimistic flips the controlled field locally on accepted.
+func applyOptimistic(action string, d *z.Status) {
+	set := func(p **bool, on bool) { v := on; *p = &v }
+	switch action {
+	case "lock": set(&d.Locked, true)
+	case "unlock": set(&d.Locked, false)
+	case "ac_on": set(&d.AC, true)
+	case "ac_off": set(&d.AC, false)
+	case "sentry_on": set(&d.Sentry, true)
+	case "sentry_off": set(&d.Sentry, false)
+	}
+}
+
+// calibrateOnce silently fetches status once after a delay and
+// merges only lock/AC/sentry fields; redraws only if they differ
+// from the optimistic state. No full refresh, no locate/publish.
+func (a *app) calibrateOnce(action string) {
 	a.pollGen++
 	gen := a.pollGen
+	if len(a.vehicles) == 0 { return }
+	v := a.vehicles[a.index]
 	c := ui.Current()
 	go func() {
-		for _, delay := range []time.Duration{3 * time.Second, 4 * time.Second, 5 * time.Second, 7 * time.Second, 10 * time.Second, 12 * time.Second} {
-			time.Sleep(delay)
-			done := make(chan bool, 1)
-			c.Post(func() {
-				if gen != a.pollGen || controlReached(action, a.status) {
-					done <- true
-					return
-				}
-				a.refresh()
-				done <- false
-			})
-			if <-done {
-				return
-			}
-		}
-		// Accepted but never reported back: say so instead of
-		// leaving the old state looking like a silent failure
-		// (sentry-off rsm=0 did exactly that on-car).
-		time.Sleep(6 * time.Second)
+		time.Sleep(8 * time.Second)
+		status, err := a.client.Status(context.Background(), v)
+		if err != nil { return }
 		c.Post(func() {
-			if gen != a.pollGen || controlReached(action, a.status) {
-				return
+			if gen != a.pollGen { return }
+			changed := false
+			merge := func(dst **bool, src *bool) {
+				if src != nil && (*dst == nil || **dst != *src) { *dst = src; changed = true }
 			}
-			labels := map[string]string{
-				"lock": "锁车", "unlock": "解锁", "ac_on": "开启空调",
-				"ac_off": "关闭空调", "sentry_on": "开启哨兵",
-				"sentry_off": "关闭哨兵",
-			}
-			if label, ok := labels[action]; ok {
-				a.ctrlResult = label + "指令已接受，但车况未变化，请下拉刷新核对"
+			merge(&a.status.Locked, status.Locked)
+			merge(&a.status.AC, status.AC)
+			merge(&a.status.Sentry, status.Sentry)
+			if changed {
+				if !controlReached(action, a.status) {
+					labels := map[string]string{"lock":"锁车","unlock":"解锁","ac_on":"开启空调","ac_off":"关闭空调","sentry_on":"开启哨兵","sentry_off":"关闭哨兵"}
+					if label, ok := labels[action]; ok {
+						a.ctrlResult = label + "指令已接受，但车况未变化，请下拉刷新核对"
+					}
+				}
 				a.redraw()
 			}
 		})
