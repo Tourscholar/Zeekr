@@ -84,7 +84,7 @@ func TestDashboardCards(t *testing.T) {
 				t.Fatalf("cards not in two columns: %+v %+v %+v %+v", energy, trip, cabin, charge)
 			}
 			// Formal control quick row: lock / AC / flash tappable.
-			bounds("闪灯")
+			bounds("哨兵")
 			bounds("空调")
 			if _, found := view.Find("3D"); found {
 				t.Fatal("3D hint pill should be gone; the hero car is live")

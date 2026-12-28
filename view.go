@@ -441,13 +441,14 @@ func (a *app) hero(d z.Status) {
 	})
 }
 
-// quickRow is the home control row: lock / AC / flash are real
+// quickRow is the home control row: lock / AC / sentry are real
 // controls (tap -> confirm bar -> send), window stays read-only
-// status. Icons only, no disc; active states use accent tint.
+// status. Icons only, no disc. Colour semantics: locked is the
+// normal resting state, so it stays neutral; only unlocked warns.
+// AC/sentry tint only while actually running/armed.
 func (a *app) quickRow(d z.Status) {
 	type item struct {
-		icon, label, value, action, confirm string
-		active                              bool
+		icon, label, value, action, confirm, tint string
 	}
 	lockAction, lockConfirm := "lock", "确认锁车？四门将上锁。"
 	if d.Locked != nil && *d.Locked {
@@ -457,19 +458,35 @@ func (a *app) quickRow(d z.Status) {
 	if d.AC != nil && *d.AC {
 		acAction, acConfirm = "ac_off", "确认关闭空调？"
 	}
+	const neutral, warn, accentTint = "#8E8E93", "#FF9500", "#007AFF"
+	lockTint := neutral
+	if d.Locked != nil && !*d.Locked {
+		lockTint = warn
+	}
+	acTint := neutral
+	if d.AC != nil && *d.AC {
+		acTint = accentTint
+	}
+	sentryAction, sentryConfirm := "sentry_on", "确认开启哨兵模式？"
+	sentryTint := neutral
+	if d.Sentry != nil && *d.Sentry {
+		sentryAction, sentryConfirm = "sentry_off", "确认关闭哨兵模式？"
+		sentryTint = accentTint
+	}
+	windowTint := neutral
+	if d.WindowsClosed != nil && !*d.WindowsClosed {
+		windowTint = warn
+	}
 	items := []item{
-		{"lock", "车锁", flag(d.Locked, "已锁", "未锁"), lockAction, lockConfirm, d.Locked != nil && *d.Locked},
-		{"snow", "空调", flag(d.AC, "已开启", "未开启"), acAction, acConfirm, d.AC != nil && *d.AC},
-		{"bolt", "闪灯", "寻车", "flash", "确认闪灯寻车？车辆会闪灯。", false},
-		{"window", "车窗", flag(d.WindowsClosed, "已关闭", "未关严"), "", "", false},
+		{"lock", "车锁", flag(d.Locked, "已锁", "未锁"), lockAction, lockConfirm, lockTint},
+		{"snow", "空调", flag(d.AC, "已开启", "未开启"), acAction, acConfirm, acTint},
+		{"shield", "哨兵", flag(d.Sentry, "已开启", "未开启"), sentryAction, sentryConfirm, sentryTint},
+		{"window", "车窗", flag(d.WindowsClosed, "已关闭", "未关严"), "", "", windowTint},
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		for _, it := range items {
 			it := it
-			tint := "#8E8E93"
-			if it.active {
-				tint = "#007AFF"
-			}
+			tint := it.tint
 			col := ui.Column().Style(s.Width(0), s.Grow(1), s.Align(s.Center), s.Gap(5))
 			if it.action != "" {
 				col = col.Role(ui.RoleButton).Label(it.label + "，" + it.value).Focusable().Disabled(a.waiting).OnClick(func() {

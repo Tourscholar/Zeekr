@@ -615,6 +615,12 @@ async def _run(op, req):
                            {'key': 'AC.duration', 'value': '15'}]),
                 'ac_off': ('start', 'ZAF',
                            [{'key': 'AC', 'value': 'false'}]),
+                # Sentry per upstream zeekr_ha switch.py (RSM;
+                # payload not fully documented upstream).
+                'sentry_on': ('start', 'RSM',
+                              [{'key': 'rsm', 'value': '6'}]),
+                'sentry_off': ('stop', 'RSM',
+                               [{'key': 'rsm', 'value': '0'}]),
             }
             spec = actions.get(control or 'flash')
             if spec is None:
