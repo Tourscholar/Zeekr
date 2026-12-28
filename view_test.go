@@ -62,52 +62,33 @@ func TestDashboardCards(t *testing.T) {
 				return box
 			}
 			bounds("ZEEKR")
-			energy, trip := bounds("能量管理"), bounds("行程统计")
+			energy, _ := bounds("能量管理"), bounds("行程统计")
 			cabin, charge := bounds("座舱"), bounds("充电")
-			sentry, position := bounds("哨兵模式"), bounds(address)
-			tyre, service := bounds("胎压监测"), bounds("保养")
-			// Two independent columns: left energy/cabin/sentry/tyre,
-			// right trip/charge/place/service, heights by content.
-			if !(energy.X < trip.X && cabin.X == energy.X && sentry.X == energy.X && tyre.X == energy.X &&
-				charge.X == trip.X && service.X == trip.X && position.X > energy.X) {
-				t.Fatalf("cards are not two columns: %+v %+v %+v %+v %+v %+v %+v %+v",
-					energy, trip, cabin, charge, sentry, position, tyre, service)
+			sentry, _ := bounds("哨兵模式"), bounds(address)
+			tyre, _ := bounds("胎压监测"), bounds("保养")
+			// Tesla menu list: single column, reading order top-down.
+			if !(energy.X == cabin.X && cabin.X == sentry.X && sentry.X == tyre.X && energy.Y < cabin.Y && cabin.Y < charge.Y && charge.Y < sentry.Y) {
+				t.Fatalf("menu is not a single column list")
 			}
-			if !(energy.Y < cabin.Y && cabin.Y < sentry.Y && sentry.Y < tyre.Y) {
-				t.Fatalf("unexpected card reading order")
-			}
-			// Cards size to content in two independent columns; the
-			// place card has no find-car row, its map preview takes
-			// the space.
-			location := bounds("车辆位置，" + address + "，查看地图")
-			if !(energy.X < trip.X && cabin.X == energy.X && charge.X == trip.X) {
-				t.Fatalf("cards not in two columns: %+v %+v %+v %+v", energy, trip, cabin, charge)
-			}
-			// Formal control quick row: lock / AC / flash tappable.
 			bounds("哨兵")
 			bounds("空调")
 			if _, found := view.Find("3D"); found {
 				t.Fatal("3D hint pill should be gone; the hero car is live")
 			}
-			// Hero car is the live interactive stage, not a static image.
 			bounds("极氪 001，拖动旋转车模，双指缩放，双击复位")
-			addressBox := bounds(address)
-			if addressBox.X+addressBox.W > location.X+location.W || addressBox.Y+addressBox.H > location.Y+location.H {
-				t.Fatalf("address did not wrap within the card: %+v in %+v", addressBox, location)
-			}
 			click := func(label string) {
 				t.Helper()
 				if err := view.Click(label); err != nil {
 					t.Fatal(err)
 				}
 			}
-			click("能量管理，查看详情")
+			click("能量管理，— · —")
 			if a.page != "detail:energy" {
 				t.Fatalf("energy card opened %q", a.page)
 			}
 			view.Scroll(ui.Point{X: width / 2, Y: 640}, 0, 450)
-			bounds("距下次保养 · 剩余 2147 km")
-			click("车辆位置，" + address + "，查看地图")
+			bounds("保养")
+			click("位置，" + address)
 			if a.page != "map" {
 				t.Fatalf("location opened %q", a.page)
 			}

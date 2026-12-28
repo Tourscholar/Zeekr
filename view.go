@@ -16,20 +16,22 @@ import (
 	z "zeekrlite/internal/zeekr"
 )
 
-// iOS system palette: near-monochrome chrome (label grays on
-// systemGroupedBackground), one tint reserved for interactive
-// elements, green/orange only where they carry meaning.
+// Tesla design language (awesome-design-md): radical subtraction.
+// White canvas, carbon/graphite/pewter text, no borders, shadows
+// or gradients; electric blue reserved for the primary CTA only;
+// weights 400/500, UI text clustered at 14px, whitespace frames
+// the car. Semantic green/orange only where they carry meaning.
 var (
-	bg     = s.Hex("#F2F2F7") // systemGroupedBackground
-	ink    = s.Hex("#1C1C1E") // label
-	soft   = s.Hex("#6E6E73") // secondaryLabel
-	slab   = s.Hex("#FFFFFF") // secondarySystemGroupedBackground
-	line   = s.Hex("#E5E5EA") // separator
-	mint   = s.Hex("#34C759") // systemGreen, semantic only
-	accent = s.Hex("#007AFF") // systemBlue tint, interactive only
+	bg     = s.Hex("#FFFFFF") // white canvas
+	ink    = s.Hex("#171A20") // carbon dark
+	soft   = s.Hex("#5C5E62") // pewter
+	slab   = s.Hex("#FFFFFF")
+	line   = s.Hex("#EEEEEE") // cloud gray hairline
+	mint   = s.Hex("#34C759") // semantic only
+	accent = s.Hex("#3E6AE1") // electric blue, primary CTA only
 	amber  = s.Hex("#B94E07") // warning text, semantic only
-	well   = s.Hex("#EFEFF4") // tertiary fill
-	grey   = "#8E8E93"        // systemGray, non-interactive icons
+	well   = s.Hex("#F4F4F4") // light ash
+	grey   = "#8E8E8E"        // silver fog icons
 	full   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	across = s.Of(s.Width(s.Fill), s.Align(s.Center))
 )
@@ -52,17 +54,17 @@ func text(v string, size float32, col s.Color, weight s.Weight) {
 func gap(n float32)          { ui.Box().Style(s.Height(n), s.NoShrink(true)) }
 func (a *app) waiting() bool { return a.busy.Get() != "" }
 func (a *app) button(label string, primary bool, fn func()) {
-	back, fg := slab, ink
+	back, fg := well, ink
 	if primary {
-		back, fg = ink, bg
+		back, fg = accent, slab
 	}
-	ui.Row().Style(across, s.Height(52), s.Justify(s.Center), s.Background(back), s.Radius(12)).Role(ui.RoleButton).Focusable().Label(label).Disabled(a.waiting).OnClick(fn).Children(func() { text(label, 16, fg, s.Semibold) })
+	ui.Row().Style(across, s.Height(48), s.Justify(s.Center), s.Background(back), s.Radius(4)).Role(ui.RoleButton).Focusable().Label(label).Disabled(a.waiting).OnClick(fn).Children(func() { text(label, 14, fg, s.Medium) })
 }
 func (a *app) action(label string, fn func()) {
 	ui.Row().Style(s.Height(48), s.MinWidth(48), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleButton).Label(label).Focusable().Disabled(a.waiting).OnClick(fn).Children(func() { text(label, 15, soft, s.Medium) })
 }
 func (a *app) iconAction(key, label string, fn func()) {
-	ui.Row().Style(s.Height(40), s.Width(40), s.Radius(999), s.Background(slab), s.BorderWidth(0.75), s.BorderColor(line), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleButton).Label(label).Focusable().Disabled(a.waiting).OnClick(fn).Children(func() { glyph(key, 19) })
+	ui.Row().Style(s.Height(40), s.Width(40), s.Radius(999), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleButton).Label(label).Focusable().Disabled(a.waiting).OnClick(fn).Children(func() { glyph(key, 19) })
 }
 
 func (a *app) notice() {
@@ -155,7 +157,7 @@ func (a *app) view() {
 // one large primary button. No filing footer,
 // no fake settings entry.
 func (a *app) loginPage() {
-	grad := ui.LinearGradient{From: s.Hex("#E9EEF4"), To: s.Hex("#F8FAFC"), Angle: 155, Oklab: true}
+	grad := ui.LinearGradient{From: s.Hex("#FFFFFF"), To: s.Hex("#FFFFFF"), Angle: 155, Oklab: true}
 	scroll := ui.ScrollView().Style(full, s.MaxWidth(560))
 	scroll.TrackScroll(a.pageScroll)
 	scroll.Children(func() {
@@ -210,13 +212,13 @@ func (a *app) phoneStepView() {
 		ready := validPhone(strings.TrimSpace(a.phone.Get())) && a.cooldown.Get() == 0 && !a.waiting()
 		back, fg := s.Hex("#D9DDE2"), slab
 		if ready {
-			back, fg = ink, slab
+			back, fg = accent, slab
 		}
 		label := "获取验证码"
 		if t := a.cooldown.Get(); t > 0 {
 			label = fmt.Sprintf("%d 秒后重发", t)
 		}
-		ui.Row().Style(across, s.Height(56), s.Justify(s.Center), s.Background(back), s.Radius(8)).Role(ui.RoleButton).Focusable().Label(label).Disabled(func() bool { return !ready }).OnClick(a.send).Children(func() { text(label, 17, fg, s.Medium) })
+		ui.Row().Style(across, s.Height(56), s.Justify(s.Center), s.Background(back), s.Radius(4)).Role(ui.RoleButton).Focusable().Label(label).Disabled(func() bool { return !ready }).OnClick(a.send).Children(func() { text(label, 17, fg, s.Medium) })
 	})
 }
 
@@ -241,9 +243,9 @@ func (a *app) codeStepView() {
 		ready := len(strings.TrimSpace(a.code.Get())) >= 4 && !a.waiting()
 		back := s.Hex("#D9DDE2")
 		if ready {
-			back = ink
+			back = accent
 		}
-		ui.Row().Style(across, s.Height(56), s.Justify(s.Center), s.Background(back), s.Radius(8)).Role(ui.RoleButton).Focusable().Label("登录").Disabled(func() bool { return !ready }).OnClick(a.login).Children(func() { text("登录", 17, slab, s.Medium) })
+		ui.Row().Style(across, s.Height(56), s.Justify(s.Center), s.Background(back), s.Radius(4)).Role(ui.RoleButton).Focusable().Label("登录").Disabled(func() bool { return !ready }).OnClick(a.login).Children(func() { text("登录", 17, slab, s.Medium) })
 	})
 }
 
@@ -387,7 +389,7 @@ func (a *app) homePage() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(366), s.NoShrink(true)).PassThrough(true)
 				// Fully opaque sheet, rounded top corners only:
 				// nothing of the hero may show through or around it.
-				ui.Column().Style(s.Width(s.Fill), s.Background(bg), s.Radius(24, 24, 0, 0), s.Padding(12, 16, 44, 16)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Background(bg), s.Padding(8, 24, 48, 24)).Children(func() {
 					a.quickRow(d)
 					gap(18)
 					a.statusCards(d)
@@ -405,7 +407,7 @@ func (a *app) hero(d z.Status) {
 	})
 	gap(4)
 	ui.Row().Style(s.Align(s.End), s.Gap(5)).Children(func() {
-		ui.Text(num(d.Range, "")).Style(s.FontSize(48), s.TextColor(ink), s.FontWeight(s.Semibold), s.LineHeight(1), s.FontFeatures("tnum"))
+		ui.Text(num(d.Range, "")).Style(s.FontSize(40), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1), s.FontFeatures("tnum"))
 		ui.Text("km").Style(s.FontSize(16), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1), s.PaddingBottom(6))
 	})
 	updated := "尚未查询"
@@ -416,11 +418,7 @@ func (a *app) hero(d z.Status) {
 	if a.stale {
 		col = amber
 	}
-	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true), s.PaddingTop(2)).Children(func() {
-		text(updated, 13, col, s.Medium)
-		chip(sleepLabel(d))
-		chip(flag(d.Locked, "已锁车", "未锁车"))
-	})
+	text(updated+" · "+sleepLabel(d)+" · "+flag(d.Locked, "已锁车", "未锁车"), 14, col, s.Regular)
 	if a.stale && !a.checked.IsZero() {
 		text("刷新失败，当前显示上次查询结果", 13, amber, s.Regular)
 	}
@@ -433,7 +431,7 @@ func (a *app) hero(d z.Status) {
 	// past 240dp, once the veil is fully opaque, so the car never
 	// pops out of existence. It returns on the way back up, still
 	// under the veil, and is fully revealed at the top.
-	ui.Box().Style(s.Width(s.Fill), s.Height(232), s.NoShrink(true), s.Radius(22), s.Overflow(s.Clip)).Children(func() {
+	ui.Box().Style(s.Width(s.Fill), s.Height(232), s.NoShrink(true), s.Overflow(s.Clip)).Children(func() {
 		ui.DynamicOn(func() bool { return a.homeScroll.Y() <= 240 }, func(show bool) {
 			if !show {
 				return
@@ -467,7 +465,7 @@ func (a *app) quickRow(d z.Status) {
 	if d.AC != nil && *d.AC {
 		acAction, acConfirm = "ac_off", "确认关闭空调？"
 	}
-	const neutral, warn, activeTint = "#8E8E93", "#FF9500", "#3A3A3C"
+	const neutral, warn, activeTint = "#8E8E8E", "#FF9500", "#171A20"
 	lockTint := neutral
 	if d.Locked != nil && !*d.Locked {
 		lockTint = warn
@@ -506,9 +504,6 @@ func (a *app) quickRow(d z.Status) {
 			}
 			col.Children(func() {
 				iconRow := ui.Row().Style(s.Width(52), s.Height(40), s.Align(s.Center), s.Justify(s.Center))
-				if it.active {
-					iconRow = iconRow.Style(s.Background(s.Hex("#E5E5EA")), s.Radius(999))
-				}
 				iconRow.Children(func() {
 					glyphTint(it.icon, 26, tint)
 				})
@@ -541,7 +536,7 @@ func (a *app) quickRow(d z.Status) {
 	a.notice()
 }
 
-var cardSurface = s.Of(s.Background(slab), s.Radius(22), s.BorderWidth(1), s.BorderColor(line))
+var cardSurface = s.Of(s.Background(well), s.Radius(4))
 var cardWidth = s.Of(s.Width(0), s.Grow(1), s.MinWidth(0))
 var cardPress = s.Of(s.Pressed(s.Background(line)), s.FocusVisible(s.BorderColor(accent)))
 
@@ -590,7 +585,7 @@ func section(title string, rows func()) {
 			}
 			text(title, 13, soft, s.Medium)
 		})
-		ui.Column().Style(s.Width(s.Fill), s.Background(slab), s.Radius(22), s.BorderWidth(1), s.BorderColor(line), s.Padding(2, 16)).Children(rows)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(2, 0)).Children(rows)
 	})
 }
 
@@ -648,34 +643,37 @@ func (a *app) statusCards(d z.Status) {
 		}
 	}
 	place := a.placeSummary(d)
-	cards := []homeCard{
-		{key: "energy", title: "能量管理", icon: "bolt", value: num(d.Battery, "%"),
-			sub: "剩余 " + num(d.Range, " km"), progress: d.Battery},
-		{key: "trip", title: "行程统计", icon: "gauge", value: num(d.MonthMileage, " km"),
-			sub: "本月里程 · 平均电耗 " + num(d.MonthAvgEC, " kWh/100 km")},
-		{key: "cabin", title: "座舱", icon: "thermo", value: num(d.Cabin, "°C"),
-			sub: "车内温度 · 空调" + flag(d.AC, "已开启", "已关闭")},
-		{key: "charge", title: "充电", icon: "plug", value: chargeCardValue(d),
-			sub: chargeText(d.Charging, d.Plugged) + " · 上限 " + num(d.Limit, "%")},
-		{key: "sentry", title: "哨兵模式", icon: "shield", value: flag(d.Sentry, "已开启", "未开启"),
-			sub: "驻车制动" + flag(d.ParkBrake, "已拉起", "已释放")},
-		{title: "位置", icon: "pin", value: place, valueSize: 17, valueLines: 2,
-			sub: "车辆所在位置", label: "车辆位置，" + place + "，查看地图", onClick: a.openMap, isPlace: true},
-		{key: "tyre", title: "胎压监测", icon: "wheel", value: tyreValue, sub: "胎压与胎温"},
-		{key: "service", title: "保养", icon: "wrench", value: num(d.ServiceDays, " 天"),
-			sub: "距下次保养 · 剩余 " + num(d.ServiceKM, " km")},
+	type menu struct{ key, title, icon, value string; onClick func() }
+	items := []menu{
+		{"energy", "能量管理", "bolt", num(d.Battery, "%") + " · " + num(d.Range, " km"), nil},
+		{"cabin", "座舱", "thermo", num(d.Cabin, "°C") + " · 空调" + flag(d.AC, "已开启", "已关闭"), nil},
+		{"charge", "充电", "plug", chargeText(d.Charging, d.Plugged) + " · 上限 " + num(d.Limit, "%"), nil},
+		{"sentry", "哨兵模式", "shield", flag(d.Sentry, "已开启", "未开启"), nil},
+		{"", "位置", "pin", place, a.openMap},
+		{"trip", "行程统计", "gauge", "本月 " + num(d.MonthMileage, " km"), nil},
+		{"tyre", "胎压监测", "wheel", tyreValue, nil},
+		{"service", "保养", "wrench", num(d.ServiceDays, " 天"), nil},
 	}
-	// Two independent columns, each card sized to its content:
-	// no equal-height rows leaving a short card half empty.
-	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
-		for _, col := range [2][]int{{0, 2, 4, 6}, {1, 3, 5, 7}} {
-			ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
-				for _, i := range col {
-					a.card(cards[i])
-				}
-			})
+	gap(16)
+	hairline()
+	for _, it := range items {
+		it := it
+		onClick := it.onClick
+		if onClick == nil {
+			key := it.key
+			onClick = func() { a.navigate("detail:" + key) }
 		}
-	})
+		ui.Row().Style(s.Width(s.Fill), s.MinHeight(56), s.Align(s.Center), s.Gap(14), cardPress).
+			Role(ui.RoleButton).Label(it.title+"，"+it.value).Focusable().OnClick(onClick).Children(func() {
+			glyphTint(it.icon, 20, "#393C41")
+			ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(1)).Children(func() {
+				text(it.title, 15, ink, s.Medium)
+				ui.Text(it.value).Style(s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.MaxLines(1), s.FontFeatures("tnum"))
+			})
+			glyphTint("chevron-right", 16, "#D0D1D2")
+		})
+		hairline()
+	}
 }
 
 func (a *app) card(c homeCard) {
@@ -1045,7 +1043,7 @@ func (a *app) mapPage() {
 			a.iconAction("chevron-left", "返回", func() { a.closeMap(); a.navigate("home") })
 		})
 		ui.Column().Style(s.Position(s.Absolute), s.Left(16), s.Right(16), s.Bottom(20),
-			s.Background(slab), s.Radius(24), s.BorderWidth(1), s.BorderColor(line),
+			s.Background(slab), s.Radius(12),
 			s.Padding(18), s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(4)).Children(func() {
