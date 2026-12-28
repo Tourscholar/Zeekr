@@ -23,7 +23,17 @@ type app struct {
 	// car is the live 3D stage (WebView) in the fixed home hero,
 	// reused by the full-screen model page.
 	car                        phone.CarStage
-	viewID                     *ui.Signal[int]
+	// carMask covers the WebView stage with the static car frame
+	// until the model has had time to load: the native WebView
+	// surface is opaque black from creation until its first
+	// frame, and no page/host background reaches it. The Go
+	// layer composites over the WebView hole (same mechanism as
+	// the scroll fade veil), so an opaque Go overlay is the
+	// only reliable cover. Signal-driven so removing it does
+	// not redraw/remount the stage.
+	carMask      *ui.Signal[bool]
+	carMaskArmed bool
+	viewID       *ui.Signal[int]
 	phone, code, message, busy *ui.Signal[string]
 	cooldown                   *ui.Signal[int]
 	refreshing                 *ui.Signal[bool]
@@ -79,7 +89,7 @@ func localClient() *z.Client {
 }
 
 func newApp() *app {
-	return &app{client: localClient(), viewID: ui.NewSignal(0), phone: ui.NewSignal(""), code: ui.NewSignal(""), message: ui.NewSignal(""), busy: ui.NewSignal(""), cooldown: ui.NewSignal(0), refreshing: ui.NewSignal(false), codeStep: ui.NewSignal(false), homeScroll: ui.NewScrollState(), pageScroll: ui.NewScrollState(), page: "boot", booting: true}
+	return &app{client: localClient(), carMask: ui.NewSignal(true), viewID: ui.NewSignal(0), phone: ui.NewSignal(""), code: ui.NewSignal(""), message: ui.NewSignal(""), busy: ui.NewSignal(""), cooldown: ui.NewSignal(0), refreshing: ui.NewSignal(false), codeStep: ui.NewSignal(false), homeScroll: ui.NewScrollState(), pageScroll: ui.NewScrollState(), page: "boot", booting: true}
 }
 func (a *app) redraw() { a.viewID.Set(a.viewID.Peek() + 1) }
 func (a *app) navigate(page string) {

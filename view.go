@@ -444,6 +444,7 @@ func (a *app) hero(d z.Status) {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).AccessHidden(true)
 			if a.ensureCar() {
 				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label("极氪 001，拖动旋转车模，双指缩放，双击复位")
+				a.carMaskOverlay()
 			}
 		})
 	})
@@ -1288,7 +1289,41 @@ func (a *app) ensureCar() bool {
 		return false
 	}
 	a.car = stage
+	a.armCarMask()
 	return true
+}
+
+// armCarMask lifts the static-frame cover once, a few seconds
+// after the stage is created (model fetch/parse/first frame).
+// Guarded so renders never spawn extra timers; removal goes
+// through the signal only, never a full redraw, so the native
+// stage is not remounted.
+func (a *app) armCarMask() {
+	if a.carMaskArmed {
+		return
+	}
+	a.carMaskArmed = true
+	c := ui.Current()
+	go func() {
+		time.Sleep(4 * time.Second)
+		c.Post(func() { a.carMask.Set(false) })
+	}()
+}
+
+// carMaskOverlay is the opaque white cover + static car frame
+// drawn in the Go layer over the WebView stage while the model
+// loads. PassThrough keeps orbit touches reaching the stage.
+func (a *app) carMaskOverlay() {
+	ui.Dynamic(func() {
+		if !a.carMask.Get() {
+			return
+		}
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).PassThrough(true).AccessHidden(true).Children(func() {
+			if bmp := carBitmap(); bmp != nil {
+				ui.Image(bmp).Fit(ui.Contain).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).AccessHidden(true)
+			}
+		})
+	})
 }
 
 func (a *app) modelPage() {
@@ -1302,9 +1337,11 @@ func (a *app) modelPage() {
 			return
 		}
 		a.car = stage
+		a.armCarMask()
 	}
-	ui.Box().Style(full).Children(func() {
+	ui.Box().Style(full, s.Background(bg)).Children(func() {
 		ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label("3D 车模，拖动旋转，双指缩放，双击复位")
+		a.carMaskOverlay()
 		ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Top(12)).Children(func() {
 			a.iconAction("chevron-left", "返回", func() { a.navigate("home") })
 		})
