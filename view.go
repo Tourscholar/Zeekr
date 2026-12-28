@@ -390,7 +390,10 @@ func (a *app) homePage() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(366), s.NoShrink(true)).PassThrough(true)
 				// Fully opaque sheet, rounded top corners only:
 				// nothing of the hero may show through or around it.
-				ui.Column().Style(s.Width(s.Fill), s.Background(bg), s.Padding(8, 24, 48, 24)).Children(func() {
+				// MinHeight ≥ viewport so the sheet can always
+				// scroll fully to the top; otherwise short content
+				// leaves a large blank band above quickRow.
+				ui.Column().Style(s.Width(s.Fill), s.MinHeight(900), s.Background(bg), s.Padding(8, 24, 48, 24)).Children(func() {
 					a.quickRow(d)
 					gap(8)
 					a.statusCards(d)
@@ -507,7 +510,18 @@ func (a *app) quickRow(d z.Status) {
 			col.Children(func() {
 				iconRow := ui.Row().Style(s.Width(52), s.Height(40), s.Align(s.Center), s.Justify(s.Center))
 				iconRow.Children(func() {
-					glyphTint(it.icon, 26, tint)
+					// Optical sizing: dense snowflake reads heavier,
+					// wide window lighter, at the same box size.
+					size := 26
+					switch it.icon {
+					case "snow":
+						size = 24
+					case "window":
+						size = 28
+					case "shield":
+						size = 25
+					}
+					glyphTint(it.icon, size, tint)
 				})
 				ui.Text(it.label).Style(s.FontSize(13), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.2), s.MarginTop(2))
 				ui.Text(it.value).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.2))
@@ -645,38 +659,62 @@ func (a *app) statusCards(d z.Status) {
 		}
 	}
 	place := a.placeSummary(d)
-	type menu struct{ key, title, icon, value string; onClick func() }
-	items := []menu{
-		{"energy", "能量管理", "bolt", num(d.Battery, "%") + " · " + num(d.Range, " km"), nil},
-		{"cabin", "座舱", "thermo", num(d.Cabin, "°C") + " · 空调" + flag(d.AC, "已开启", "已关闭"), nil},
-		{"charge", "充电", "plug", chargeText(d.Charging, d.Plugged) + " · 上限 " + num(d.Limit, "%"), nil},
-		{"sentry", "哨兵模式", "shield", flag(d.Sentry, "已开启", "未开启"), nil},
-		{"", "位置", "pin", place, a.openMap},
-		{"trip", "行程统计", "gauge", "本月 " + num(d.MonthMileage, " km"), nil},
-		{"tyre", "胎压监测", "wheel", tyreValue, nil},
-		{"service", "保养", "wrench", num(d.ServiceDays, " 天"), nil},
+	// Sentry lives only in quickRow (control + state); the menu
+	// entry is 门窗 so the detail page stays reachable without
+	// duplicating the sentry row. Groups keep the list scannable.
+	type menu struct {
+		key, title, icon, value string
+		iconSize                int
+		onClick                 func()
 	}
-	gap(16)
-	hairline()
-	for _, it := range items {
-		it := it
-		onClick := it.onClick
-		if onClick == nil {
-			key := it.key
-			onClick = func() { a.navigate("detail:" + key) }
+	groups := []struct {
+		title string
+		items []menu
+	}{
+		{"车辆", []menu{
+			{"energy", "能量管理", "bolt", num(d.Battery, "%") + " · " + num(d.Range, " km"), 19, nil},
+			{"cabin", "座舱", "thermo", num(d.Cabin, "°C") + " · 空调" + flag(d.AC, "已开启", "已关闭"), 22, nil},
+			{"charge", "充电", "plug", chargeText(d.Charging, d.Plugged) + " · 上限 " + num(d.Limit, "%"), 21, nil},
+		}},
+		{"安全与位置", []menu{
+			{"sentry", "门窗", "window", closedSummary(d.DoorsClosed, d.WindowsClosed, d.TrunkClosed, d.HoodClosed), 20, nil},
+			{"", "位置", "pin", place, 20, a.openMap},
+		}},
+		{"记录", []menu{
+			{"trip", "行程统计", "gauge", "本月 " + num(d.MonthMileage, " km"), 20, nil},
+			{"tyre", "胎压监测", "wheel", tyreValue, 20, nil},
+			{"service", "保养", "wrench", num(d.ServiceDays, " 天"), 19, nil},
+		}},
+	}
+	for gi, g := range groups {
+		if gi == 0 {
+			gap(20)
+		} else {
+			gap(26)
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MinHeight(64), s.Align(s.Center), s.Gap(14), s.Padding(6, 0), cardPress).
-			Role(ui.RoleButton).Label(it.title+"，"+it.value).Focusable().OnClick(onClick).Children(func() {
-			ui.Row().Style(s.Width(24), s.Height(24), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-				glyphTint(it.icon, 20, "#393C41")
-			})
-			ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(2)).Children(func() {
-				ui.Text(it.title).Style(s.FontSize(15), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.25), s.LetterSpacing(0.1))
-				ui.Text(it.value).Style(s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.3), s.MaxLines(1), s.FontFeatures("tnum"))
-			})
-			glyphTint("chevron-right", 16, "#D0D1D2")
-		})
+		ui.Text(g.title).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LetterSpacing(0.6), s.LineHeight(1.2))
+		gap(6)
 		hairline()
+		for _, it := range g.items {
+			it := it
+			onClick := it.onClick
+			if onClick == nil {
+				key := it.key
+				onClick = func() { a.navigate("detail:" + key) }
+			}
+			ui.Row().Style(s.Width(s.Fill), s.MinHeight(64), s.Align(s.Center), s.Gap(14), s.Padding(6, 0), cardPress).
+				Role(ui.RoleButton).Label(it.title + "，" + it.value).Focusable().OnClick(onClick).Children(func() {
+				ui.Row().Style(s.Width(24), s.Height(24), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+					glyphTint(it.icon, it.iconSize, "#393C41")
+				})
+				ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Text(it.title).Style(s.FontSize(15), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.25), s.LetterSpacing(0.1))
+					ui.Text(it.value).Style(s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.3), s.MaxLines(1), s.FontFeatures("tnum"))
+				})
+				glyphTint("chevron-right", 16, "#D0D1D2")
+			})
+			hairline()
+		}
 	}
 }
 

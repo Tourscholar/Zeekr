@@ -64,7 +64,7 @@ func TestDashboardCards(t *testing.T) {
 			bounds("ZEEKR")
 			energy, _ := bounds("能量管理"), bounds("行程统计")
 			cabin, charge := bounds("座舱"), bounds("充电")
-			sentry, _ := bounds("哨兵模式"), bounds(address)
+			sentry, _ := bounds("门窗"), bounds(address)
 			tyre, _ := bounds("胎压监测"), bounds("保养")
 			// Tesla menu list: single column, reading order top-down.
 			if !(energy.X == cabin.X && cabin.X == sentry.X && sentry.X == tyre.X && energy.Y < cabin.Y && cabin.Y < charge.Y && charge.Y < sentry.Y) {
