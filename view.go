@@ -444,8 +444,9 @@ func (a *app) hero(d z.Status) {
 // quickRow is the home control row: lock / AC / sentry are real
 // controls (tap -> confirm bar -> send), window stays read-only
 // status. Icons only, no disc. Colour semantics: locked is the
-// normal resting state, so it stays neutral; only unlocked warns.
-// AC/sentry tint only while actually running/armed.
+// normal resting state, so it stays neutral grey; only unlocked
+// warns orange. Running/armed (AC, sentry) emphasise in ink
+// black, not blue — blue is reserved for interactive links.
 func (a *app) quickRow(d z.Status) {
 	type item struct {
 		icon, label, value, action, confirm, tint string
@@ -458,20 +459,20 @@ func (a *app) quickRow(d z.Status) {
 	if d.AC != nil && *d.AC {
 		acAction, acConfirm = "ac_off", "确认关闭空调？"
 	}
-	const neutral, warn, accentTint = "#8E8E93", "#FF9500", "#007AFF"
+	const neutral, warn, activeTint = "#8E8E93", "#FF9500", "#1C1C1E"
 	lockTint := neutral
 	if d.Locked != nil && !*d.Locked {
 		lockTint = warn
 	}
 	acTint := neutral
 	if d.AC != nil && *d.AC {
-		acTint = accentTint
+		acTint = activeTint
 	}
 	sentryAction, sentryConfirm := "sentry_on", "确认开启哨兵模式？"
 	sentryTint := neutral
 	if d.Sentry != nil && *d.Sentry {
 		sentryAction, sentryConfirm = "sentry_off", "确认关闭哨兵模式？"
-		sentryTint = accentTint
+		sentryTint = activeTint
 	}
 	windowTint := neutral
 	if d.WindowsClosed != nil && !*d.WindowsClosed {
