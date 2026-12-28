@@ -63,4 +63,4 @@ car.png                  静态车图（车模加载前垫底）
 - `assets/localviewer/three.js`：three.js，MIT，见 `LICENSE-three.txt`。
 - 界面图标路径来自 [Lucide](https://lucide.dev/)（ISC）。
 - 高德地图 SDK 与 Web 服务归高德所有，使用需遵守其服务条款。
-- 本项目自身许可尚未选定（待仓库所有者补充 `LICENSE`）。
+- 本项目采用 [MIT 协议](LICENSE) 开源。
