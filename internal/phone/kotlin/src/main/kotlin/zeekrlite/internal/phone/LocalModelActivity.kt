@@ -144,6 +144,10 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
         // Opaque white host mask over the WebView until the first
         // model frame is ready (poll hides this on status 1), so the
         // stage never shows the WebView's black surface while loading.
+        // NOTE: base-replacement packaging does not recompile dex, so
+        // 0.11.11 binary-patched the shipped dex to match this source
+        // (paint -> white, message -> setBackgroundColor(paint)).
+        // Any future host change must rebuild dex or patch it likewise.
         setBackgroundColor(Color.WHITE)
         setTextColor(Color.rgb(102,112,133))
         textSize = 14f

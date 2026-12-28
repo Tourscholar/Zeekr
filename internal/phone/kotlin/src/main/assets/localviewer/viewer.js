@@ -239,6 +239,9 @@ async function start() {
   addEventListener('resize', resize);
   resize();
   check(!context.isContextLost() && renderer.info.render.triangles > 0);
+  // First frame is already rendered; fade the canvas in over the white
+  // page instead of showing its opaque black buffer during load.
+  canvas.classList.add('ready');
   window.modelStatus = 1;
 }
 start().catch(() => { window.modelStatus = -1; });

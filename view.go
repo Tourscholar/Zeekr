@@ -444,14 +444,6 @@ func (a *app) hero(d z.Status) {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).AccessHidden(true)
 			if a.ensureCar() {
 				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label("极氪 001，拖动旋转车模，双指缩放，双击复位")
-				// White host mask until the WebView's first model
-				// frame: its surface is black before the viewer
-				// page paints, which read as a black stage.
-				if time.Since(a.carBorn) < 2400*time.Millisecond {
-					ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg), s.Align(s.Center), s.Justify(s.Center)).PassThrough(true).Children(func() {
-						ui.Text("正在加载车模").Style(s.FontSize(13), s.TextColor(soft), s.LetterSpacing(1))
-					})
-				}
 			}
 		})
 	})
@@ -1296,11 +1288,6 @@ func (a *app) ensureCar() bool {
 		return false
 	}
 	a.car = stage
-	a.carBorn = time.Now()
-	go func() {
-		time.Sleep(2500 * time.Millisecond)
-		ui.Current().Post(a.redraw)
-	}()
 	return true
 }
 

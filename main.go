@@ -23,7 +23,6 @@ type app struct {
 	// car is the live 3D stage (WebView) in the fixed home hero,
 	// reused by the full-screen model page.
 	car                        phone.CarStage
-	carBorn                    time.Time
 	viewID                     *ui.Signal[int]
 	phone, code, message, busy *ui.Signal[string]
 	cooldown                   *ui.Signal[int]
