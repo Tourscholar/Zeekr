@@ -24,7 +24,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 
-private const val ORIGIN = "https://local-model.invalid/"
+// Origin bumped (local-model -> local-mode2) in 0.11.6 so WebView's HTTP
+// cache can never serve a stale viewer page from an older install.
+private const val ORIGIN = "https://local-mode2.invalid/"
 private const val LIMIT = 64 * 1024 * 1024
 private const val PICK = 701
 
@@ -221,7 +223,11 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
             blockNetworkLoads = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptEnabled = true
+            // Viewer assets ship inside the APK; never serve a stale
+            // cached page after an update.
+            cacheMode = WebSettings.LOAD_NO_CACHE
         }
+        web.clearCache(true)
         web.setOnLongClickListener { true }
         web.setDownloadListener { _, _, _, _, _ -> }
         web.webViewClient = object : WebViewClient() {
