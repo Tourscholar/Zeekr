@@ -43,6 +43,8 @@ type app struct {
 	sentryBmps               map[string]*ui.Bitmap
 	sentryFetching           map[string]bool
 	picPreview               int
+	picSwipeX                float32
+	picSwiped                bool
 	looking, looked, booting bool
 	stale                    bool
 	checked                  time.Time

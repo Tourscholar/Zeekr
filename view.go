@@ -1158,8 +1158,8 @@ func (a *app) parkingPics() {
 	})
 }
 
-// picPage is the full-screen parking-photo preview; tap anywhere
-// (or back) returns to the location map.
+// picPage is the full-screen parking-photo preview; swipe left/right
+// switches among the five views, tap (or back) returns to the map.
 func (a *app) picPage() {
 	d := a.status
 	if a.picPreview < 0 || a.picPreview >= len(d.SentryPics) {
@@ -1167,9 +1167,37 @@ func (a *app) picPage() {
 		return
 	}
 	i := a.picPreview
+	n := len(d.SentryPics)
+	if n > 5 {
+		n = 5
+	}
 	ui.Box().Style(full, s.Background(s.Hex("#000000"))).
-		Role(ui.RoleButton).Label("关闭预览").Focusable().
-		OnClick(func() { a.navigate("map") }).Children(func() {
+		Role(ui.RoleButton).Label("关闭预览，左右滑动切换视角").Focusable().
+		OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				a.picSwipeX = ev.X
+				a.picSwiped = false
+			case ui.PointerRelease:
+				dx := ev.X - a.picSwipeX
+				if dx < -48 && a.picPreview < n-1 {
+					a.picPreview++
+					a.picSwiped = true
+					a.redraw()
+				} else if dx > 48 && a.picPreview > 0 {
+					a.picPreview--
+					a.picSwiped = true
+					a.redraw()
+				}
+			}
+		}).
+		OnClick(func() {
+			if a.picSwiped {
+				a.picSwiped = false
+				return
+			}
+			a.navigate("map")
+		}).Children(func() {
 		if bmp := a.sentryBmps[d.SentryPics[i]]; bmp != nil {
 			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
 		} else {
@@ -1184,6 +1212,16 @@ func (a *app) picPage() {
 				label += " · " + ts
 			}
 			text(label, 15, slab, s.Medium)
+		})
+		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(18),
+			s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+			for j := 0; j < n; j++ {
+				c := s.Hex("#66FFFFFF")
+				if j == i {
+					c = slab
+				}
+				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(c))
+			}
 		})
 	})
 }

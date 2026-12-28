@@ -492,24 +492,52 @@ def _sentry_pics(data):
                                          'view', 'type', 'name')) \
                         and isinstance(v, (str, int)):
                     own = _pic_label(v) or own
+            # One dict = one camera view. It typically carries BOTH the
+            # original and a thumbnail URL for the same image; collecting
+            # every URL field made adjacent views repeat the same picture
+            # (top==front, rear==left on device). So: direction-named
+            # keys (frontPic/rearUrl/...) each are a view and all count;
+            # generic url/pic/photo/image keys contribute only ONE pick
+            # per dict, preferring non-thumbnail originals.
+            generic = []
             for k, v in node.items():
                 lk = str(k).lower()
                 if lk in ('recordtime', 'displaytime', 'phototime',
                           'capturetime', 'createtime') and v:
                     stamp = stamp or str(v)[:19]
-                elif isinstance(v, str) and v.startswith(('http://', 'https://')) \
-                        and any(s in lk for s in ('url', 'pic', 'photo',
-                                                  'image', 'thumb',
-                                                  'front', 'rear', 'left',
-                                                  'right', 'top')):
-                    if v not in [u for _, u in found]:
-                        found.append((_pic_label(k) or own, v))
+                elif isinstance(v, str) and v.startswith(('http://', 'https://')):
+                    label = _pic_label(k)
+                    if label:
+                        if v not in [u for _, u in found]:
+                            found.append((label, v))
+                    elif any(s in lk for s in ('url', 'pic', 'photo',
+                                               'image', 'thumb')):
+                        thumb = any(s in lk for s in
+                                    ('thumb', 'small', 'preview', 'mini'))
+                        generic.append((thumb, v))
+                    else:
+                        walk(v, own, depth + 1)
                 else:
                     walk(v, own, depth + 1)
+            if generic:
+                generic.sort(key=lambda e: e[0])  # original before thumb
+                url = generic[0][1]
+                if url not in [u for _, u in found]:
+                    found.append((own, url))
         elif isinstance(node, list):
             for item in node:
                 walk(item, label, depth + 1)
     walk(data)
+    # Same image may reappear under a differently-signed URL; dedupe by
+    # path so five slots are five distinct cameras.
+    seen, uniq = set(), []
+    for label, url in found:
+        path = url.split('?')[0].split('#')[0]
+        if path in seen:
+            continue
+        seen.add(path)
+        uniq.append((label, url))
+    found = uniq[:5]
     order = {'俯视': 0, '前视': 1, '后视': 2, '左视': 3, '右视': 4}
     found.sort(key=lambda e: order.get(e[0], 9))
     return [u for _, u in found], [lb for lb, _ in found], stamp
