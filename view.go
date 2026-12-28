@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -97,8 +98,12 @@ func (a *app) view() {
 	c.SetTheme(theme)
 	ui.Column().Style(full, s.Background(bg), s.Align(s.Center)).Children(func() {
 		ui.DynamicOn(a.viewID.Get, func(_ int) {
-			if a.page == "account" || a.page == "map" || a.page == "model" || strings.HasPrefix(a.page, "detail:") {
+			if a.page == "account" || a.page == "map" || a.page == "model" || a.page == "pic" || strings.HasPrefix(a.page, "detail:") {
 				ui.Shortcut(0, ui.KeyBack, func() { a.closeMap(); a.navigate("home") })
+			}
+			if a.page == "pic" {
+				a.picPage()
+				return
 			}
 			if a.page == "map" {
 				a.mapPage()
@@ -854,22 +859,6 @@ func (a *app) detailPage(key string) {
 				row("充电口盖", flag(d.ChargeLidClosed, "已关闭", "未关闭"))
 			})
 			diagSection(d.Diag)
-			section("驻车图片", func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(10, 0), s.Gap(8)).Children(func() {
-					if a.sentryBmp != nil {
-						ui.Box().Style(s.Width(s.Fill), s.Height(200), s.Radius(16), s.Overflow(s.Clip)).Children(func() {
-							ui.Image(a.sentryBmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
-						})
-						if d.SentryPicTime != "" {
-							text("拍摄于 "+d.SentryPicTime, 12, soft, s.Regular)
-						}
-					} else if len(d.SentryPics) > 0 {
-						text("驻车图片加载中…", 13, soft, s.Regular)
-					} else {
-						text("暂无驻车图片", 13, soft, s.Regular)
-					}
-				})
-			})
 			section("门窗", func() {
 				row("四门", flag(d.DoorsClosed, "已关闭", "有门未关"))
 				hairline()
@@ -1055,41 +1044,148 @@ func (a *app) mapPage() {
 		ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Top(12)).Children(func() {
 			a.iconAction("chevron-left", "返回", func() { a.closeMap(); a.navigate("home") })
 		})
-		ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Right(16), s.Bottom(20),
+		ui.Column().Style(s.Position(s.Absolute), s.Left(16), s.Right(16), s.Bottom(20),
 			s.Background(slab), s.Radius(24), s.BorderWidth(1), s.BorderColor(line),
-			s.Padding(18), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(4)).Children(func() {
-				title := a.placeName
-				if title == "" {
-					title = "车辆位置"
-				}
-				ui.Text(title).Style(s.Width(s.Fill), s.FontSize(17), s.TextColor(ink), s.FontWeight(s.Semibold), s.LineHeight(1.25), s.MaxLines(2))
-				sub := a.placeAddress
-				if sub == "" || sub == title {
-					sub = "车辆所在位置"
-				}
-				if a.placeName == "" {
-					sub = "车辆所在位置 · 正在查找地址"
-				}
-				ui.Text(sub).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.35), s.MaxLines(2))
-				if msg := a.message.Get(); msg != "" {
-					ui.Text(msg).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(amber), s.FontWeight(s.Regular), s.LineHeight(1.35))
-				}
+			s.Padding(18), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(4)).Children(func() {
+					title := a.placeName
+					if title == "" {
+						title = "车辆位置"
+					}
+					ui.Text(title).Style(s.Width(s.Fill), s.FontSize(17), s.TextColor(ink), s.FontWeight(s.Semibold), s.LineHeight(1.25), s.MaxLines(2))
+					sub := a.placeAddress
+					if sub == "" || sub == title {
+						sub = "车辆所在位置"
+					}
+					if a.placeName == "" {
+						sub = "车辆所在位置 · 正在查找地址"
+					}
+					ui.Text(sub).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.35), s.MaxLines(2))
+					if msg := a.message.Get(); msg != "" {
+						ui.Text(msg).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(amber), s.FontWeight(s.Regular), s.LineHeight(1.35))
+					}
+				})
+				a.mapAction("navigation", "导航", func() {
+					// GCJ-02 point, matching the map tiles; callnative hands
+					// off to the Amap app when installed, web map otherwise.
+					u := fmt.Sprintf("https://uri.amap.com/navigation?to=%f,%f,%s&mode=car&coordinate=gaode&callnative=1",
+						lon, lat, url.QueryEscape("车辆位置"))
+					if err := mygo.Shell.OpenExternal(u); err != nil {
+						a.message.Set("导航暂时打不开")
+						a.redraw()
+					}
+				})
+				a.mapAction("locate", "寻车", func() { a.showCar(lat, lon) })
 			})
-			a.mapAction("navigation", "导航", func() {
-				// GCJ-02 point, matching the map tiles; callnative hands
-				// off to the Amap app when installed, web map otherwise.
-				u := fmt.Sprintf("https://uri.amap.com/navigation?to=%f,%f,%s&mode=car&coordinate=gaode&callnative=1",
-					lon, lat, url.QueryEscape("车辆位置"))
-				if err := mygo.Shell.OpenExternal(u); err != nil {
-					a.message.Set("导航暂时打不开")
-					a.redraw()
-				}
-			})
-			a.mapAction("locate", "寻车", func() { a.showCar(lat, lon) })
+			a.parkingPics()
 		})
 	})
 	ui.Current().Post(func() { a.showCar(lat, lon) })
+}
+
+var picOrder = []string{"俯视", "前视", "后视", "左视", "右视"}
+
+func picLabel(d z.Status, i int) string {
+	if i < len(d.SentryPicLabels) && d.SentryPicLabels[i] != "" {
+		return d.SentryPicLabels[i]
+	}
+	if i < len(picOrder) {
+		return picOrder[i]
+	}
+	return "视角"
+}
+
+// picTimeText formats epoch ms/s or ISO stamps like the official
+// card ("2026/12/28 19:57"); unparseable values pass through.
+func picTimeText(v string) string {
+	if v == "" {
+		return ""
+	}
+	if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+		if n > 1e12 {
+			n /= 1000
+		}
+		if n > 1e9 {
+			return time.Unix(n, 0).Local().Format("2006/01/02 15:04")
+		}
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
+		if ts, err := time.ParseInLocation(layout, v, time.Local); err == nil {
+			return ts.Local().Format("2006/01/02 15:04")
+		}
+	}
+	return v
+}
+
+// parkingPics is the official-style strip inside the location card:
+// five views side by side, tap one for a full-screen preview.
+func (a *app) parkingPics() {
+	d := a.status
+	hairline()
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		text("车辆停泊图片", 15, ink, s.Semibold)
+		ui.Spacer()
+		if ts := picTimeText(d.SentryPicTime); ts != "" {
+			text("数据更新 "+ts, 12, soft, s.Regular)
+		}
+	})
+	if len(d.SentryPics) == 0 {
+		text("暂无驻车图片", 13, soft, s.Regular)
+		return
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		for i, url := range d.SentryPics {
+			if i >= 5 {
+				break
+			}
+			i, url := i, url
+			label := picLabel(d, i)
+			ui.Box().Style(s.Width(0), s.Grow(1), s.Height(64), s.Radius(10),
+				s.Background(well), s.Overflow(s.Clip)).
+				Role(ui.RoleButton).Label(label + "驻车图片，放大预览").Focusable().
+				OnClick(func() { a.picPreview = i; a.navigate("pic") }).
+				Children(func() {
+					if bmp := a.sentryBmps[url]; bmp != nil {
+						ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+					}
+					ui.Row().Style(s.Position(s.Absolute), s.Left(4), s.Top(4),
+						s.Background(s.Hex("#66000000")), s.Radius(6), s.Padding(2, 6)).Children(func() {
+						text(label, 11, slab, s.Medium)
+					})
+				})
+		}
+	})
+}
+
+// picPage is the full-screen parking-photo preview; tap anywhere
+// (or back) returns to the location map.
+func (a *app) picPage() {
+	d := a.status
+	if a.picPreview < 0 || a.picPreview >= len(d.SentryPics) {
+		a.navigate("map")
+		return
+	}
+	i := a.picPreview
+	ui.Box().Style(full, s.Background(s.Hex("#000000"))).
+		Role(ui.RoleButton).Label("关闭预览").Focusable().
+		OnClick(func() { a.navigate("map") }).Children(func() {
+		if bmp := a.sentryBmps[d.SentryPics[i]]; bmp != nil {
+			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+		} else {
+			ui.Column().Style(full, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				text("图片加载中…", 14, slab, s.Regular)
+			})
+		}
+		ui.Row().Style(s.Position(s.Absolute), s.Left(16), s.Top(12), s.Align(s.Center), s.Gap(10)).Children(func() {
+			a.iconAction("chevron-left", "返回", func() { a.navigate("map") })
+			label := picLabel(d, i)
+			if ts := picTimeText(d.SentryPicTime); ts != "" {
+				label += " · " + ts
+			}
+			text(label, 15, slab, s.Medium)
+		})
+	})
 }
 
 // modelPage is the full-screen interactive 3D stage. Nothing scrolls

@@ -34,6 +34,7 @@ type Status struct {
 	MonthMileage, MonthAvgEC, LastChargeKWh, LastChargeMinutes         *float64
 	LastChargeTime                                                     string
 	SentryPics                                                         []string
+	SentryPicLabels                                                    []string
 	SentryPicTime                                                      string
 	Diag                                                               string
 	Updated                                                            time.Time

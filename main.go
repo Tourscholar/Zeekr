@@ -40,8 +40,9 @@ type app struct {
 	placeAddress             string
 	mapCache                 staticMapCache
 	mapBmp                   *ui.Bitmap
-	sentryBmp                *ui.Bitmap
-	sentryPicURL             string
+	sentryBmps               map[string]*ui.Bitmap
+	sentryFetching           map[string]bool
+	picPreview               int
 	looking, looked, booting bool
 	stale                    bool
 	checked                  time.Time
@@ -249,7 +250,7 @@ func (a *app) refresh() {
 			a.accept(status, time.Now())
 			a.booting = false
 			a.locate()
-			a.fetchSentryPic()
+			a.fetchSentryPics()
 			a.publishBackscreen()
 			a.redraw()
 		}, nil
@@ -355,38 +356,44 @@ func (a *app) fetchMapPreview(lat, lon float64) {
 	}()
 }
 
-// fetchSentryPic downloads the latest parking/sentry photo (first URL
-// from pic/list) once per URL for the sentry detail page.
-func (a *app) fetchSentryPic() {
-	if len(a.status.SentryPics) == 0 || a.status.SentryPics[0] == a.sentryPicURL {
-		return
+// fetchSentryPics downloads every parking view (top/front/rear/
+// left/right) once per URL for the vehicle-location page.
+func (a *app) fetchSentryPics() {
+	if a.sentryBmps == nil {
+		a.sentryBmps = map[string]*ui.Bitmap{}
+		a.sentryFetching = map[string]bool{}
 	}
-	url := a.status.SentryPics[0]
-	a.sentryPicURL = url
-	c := ui.Current()
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return
+	for _, url := range a.status.SentryPics {
+		if url == "" || a.sentryBmps[url] != nil || a.sentryFetching[url] {
+			continue
 		}
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-		if err != nil || resp.StatusCode != http.StatusOK {
-			return
-		}
-		c.Post(func() {
-			if bmp, derr := ui.DecodeBitmap(body); derr == nil {
-				a.sentryBmp = bmp
-				a.redraw()
+		a.sentryFetching[url] = true
+		c := ui.Current()
+		go func(url string) {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+			if err != nil {
+				return
 			}
-		})
-	}()
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return
+			}
+			defer resp.Body.Close()
+			body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+			if err != nil || resp.StatusCode != http.StatusOK {
+				return
+			}
+			c.Post(func() {
+				delete(a.sentryFetching, url)
+				if bmp, derr := ui.DecodeBitmap(body); derr == nil {
+					a.sentryBmps[url] = bmp
+					a.redraw()
+				}
+			})
+		}(url)
+	}
 }
 
 // flashTest sends the flash-lights command exactly once and

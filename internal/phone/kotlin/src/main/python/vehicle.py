@@ -459,34 +459,60 @@ def _diag_line(name, result, vin):
     return line
 
 
-def _sentry_pics(data):
-    """Extract parking/sentry photo URLs from pic/list payloads.
+def _pic_label(raw):
+    s = str(raw or '').lower()
+    for keys, label in ((('top', 'bird', 'overhead', '俯视', '全景'), '俯视'),
+                        (('front', 'forward', '前视', '前方'), '前视'),
+                        (('rear', 'back', '后视', '后方'), '后视'),
+                        (('left', '左视', '左侧'), '左视'),
+                        (('right', '右视', '右侧'), '右视')):
+        if any(k in s for k in keys):
+            return label
+    return ''
 
-    Shape per upstream catalog: {encrypt, pics:[{...}], recordTime}
-    or queryPhotoList {photos:[...]}. URL field names vary, so collect
-    http(s) strings from pic/photo entries (bounded, deduped)."""
-    urls, stamp = [], None
-    def walk(node, depth=0):
+
+def _sentry_pics(data):
+    """Extract the five parking views (top/front/rear/left/right).
+
+    pic/list returns {encrypt, pics:[{...5 keys}], recordTime}; the
+    direction may live in the URL key itself or a sibling
+    camera/direction/type field, so carry a label down the walk and
+    sort into official order. Unknown labels stay empty for the UI
+    to fill by position."""
+    found, stamp = [], None
+    def walk(node, label='', depth=0):
         nonlocal stamp
-        if depth > 6 or len(urls) >= 8:
+        if depth > 6 or len(found) >= 8:
             return
         if isinstance(node, dict):
+            own = label
+            for k, v in node.items():
+                lk = str(k).lower()
+                if any(s in lk for s in ('direction', 'camera', 'position',
+                                         'view', 'type', 'name')) \
+                        and isinstance(v, (str, int)):
+                    own = _pic_label(v) or own
             for k, v in node.items():
                 lk = str(k).lower()
                 if lk in ('recordtime', 'displaytime', 'phototime',
-                          'capturetime', 'createTime'.lower()) and v:
+                          'capturetime', 'createtime') and v:
                     stamp = stamp or str(v)[:19]
                 elif isinstance(v, str) and v.startswith(('http://', 'https://')) \
-                        and any(s in lk for s in ('url', 'pic', 'photo', 'image', 'thumb')):
-                    if v not in urls:
-                        urls.append(v)
+                        and any(s in lk for s in ('url', 'pic', 'photo',
+                                                  'image', 'thumb',
+                                                  'front', 'rear', 'left',
+                                                  'right', 'top')):
+                    if v not in [u for _, u in found]:
+                        found.append((_pic_label(k) or own, v))
                 else:
-                    walk(v, depth + 1)
+                    walk(v, own, depth + 1)
         elif isinstance(node, list):
             for item in node:
-                walk(item, depth + 1)
+                walk(item, label, depth + 1)
     walk(data)
-    return urls, stamp
+    order = {'俯视': 0, '前视': 1, '后视': 2, '左视': 3, '右视': 4}
+    found.sort(key=lambda e: order.get(e[0], 9))
+    return [u for _, u in found], [lb for lb, _ in found], stamp
 
 
 async def _history_extras(client, vin):
@@ -558,9 +584,10 @@ async def _history_extras(client, vin):
         data = await probe(name, method, path, payload=payload)
         if data and name in ('sentinelPicList', 'sentinelPhotoList') \
                 and not out.get('SentryPics'):
-            pics, stamp = _sentry_pics(data)
+            pics, labels, stamp = _sentry_pics(data)
             if pics:
                 out['SentryPics'] = pics
+                out['SentryPicLabels'] = labels
                 if stamp:
                     out['SentryPicTime'] = stamp
         if data and out.get('Sentry') is None:
