@@ -443,16 +443,16 @@ func (a *app) hero(d z.Status) {
 
 // quickRow is the home control row: lock / AC / sentry are real
 // controls (tap -> confirm bar -> send), window stays read-only
-// status. Icons only, no disc. State is shape, not colour:
-// running/armed (AC, sentry) render filled solid, off renders
-// outline — monochrome ink/grey, no blue (blue means tappable
-// link in iOS language) and no ink-black emphasis disc. Locked
+// status. Apple Home style: running/armed (AC, sentry) sit on
+// a light-grey capsule with a dark-grey outline icon, off has
+// no capsule and a grey icon — no solid black fill, no blue
+// (blue means tappable link in iOS language). Locked
 // is the normal resting state, so it stays neutral outline;
 // only abnormal states (unlocked, window open) warn orange.
 func (a *app) quickRow(d z.Status) {
 	type item struct {
 		icon, label, value, action, confirm, tint string
-		filled                                    bool
+		active                                    bool
 	}
 	lockAction, lockConfirm := "lock", "确认锁车？四门将上锁。"
 	if d.Locked != nil && *d.Locked {
@@ -462,20 +462,20 @@ func (a *app) quickRow(d z.Status) {
 	if d.AC != nil && *d.AC {
 		acAction, acConfirm = "ac_off", "确认关闭空调？"
 	}
-	const neutral, warn, activeTint = "#8E8E93", "#FF9500", "#1C1C1E"
+	const neutral, warn, activeTint = "#8E8E93", "#FF9500", "#3A3A3C"
 	lockTint := neutral
 	if d.Locked != nil && !*d.Locked {
 		lockTint = warn
 	}
-	acTint, acFilled := neutral, false
+	acTint, acActive := neutral, false
 	if d.AC != nil && *d.AC {
-		acTint, acFilled = activeTint, true
+		acTint, acActive = activeTint, true
 	}
 	sentryAction, sentryConfirm := "sentry_on", "确认开启哨兵模式？"
-	sentryTint, sentryFilled := neutral, false
+	sentryTint, sentryActive := neutral, false
 	if d.Sentry != nil && *d.Sentry {
 		sentryAction, sentryConfirm = "sentry_off", "确认关闭哨兵模式？"
-		sentryTint, sentryFilled = activeTint, true
+		sentryTint, sentryActive = activeTint, true
 	}
 	windowTint := neutral
 	if d.WindowsClosed != nil && !*d.WindowsClosed {
@@ -483,8 +483,8 @@ func (a *app) quickRow(d z.Status) {
 	}
 	items := []item{
 		{"lock", "车锁", flag(d.Locked, "已锁", "未锁"), lockAction, lockConfirm, lockTint, false},
-		{"snow", "空调", flag(d.AC, "已开启", "未开启"), acAction, acConfirm, acTint, acFilled},
-		{"shield", "哨兵", flag(d.Sentry, "已开启", "未开启"), sentryAction, sentryConfirm, sentryTint, sentryFilled},
+		{"snow", "空调", flag(d.AC, "已开启", "未开启"), acAction, acConfirm, acTint, acActive},
+		{"shield", "哨兵", flag(d.Sentry, "已开启", "未开启"), sentryAction, sentryConfirm, sentryTint, sentryActive},
 		{"window", "车窗", flag(d.WindowsClosed, "已关闭", "未关严"), "", "", windowTint, false},
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
@@ -500,12 +500,12 @@ func (a *app) quickRow(d z.Status) {
 				})
 			}
 			col.Children(func() {
-				ui.Row().Style(s.Width(52), s.Height(40), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					if it.filled {
-						glyphFilled(it.icon, 26, tint)
-					} else {
-						glyphTint(it.icon, 26, tint)
-					}
+				iconRow := ui.Row().Style(s.Width(52), s.Height(40), s.Align(s.Center), s.Justify(s.Center))
+				if it.active {
+					iconRow = iconRow.Style(s.Background(s.Hex("#E5E5EA")), s.Radius(999))
+				}
+				iconRow.Children(func() {
+					glyphTint(it.icon, 26, tint)
 				})
 				ui.Text(it.label).Style(s.FontSize(13), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.2), s.MarginTop(2))
 				ui.Text(it.value).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Regular), s.LineHeight(1.2))
@@ -1226,16 +1226,6 @@ func glyphTint(key string, size int, stroke string) {
 	ui.Image(icons[cacheKey]).Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 }
 
-// glyphFilled renders the solid variant: same Lucide paths with
-// fill on and a heavier stroke, so line-only glyphs (snow) also
-// read as solid. Used for on/armed quick-row states.
-func glyphFilled(key string, size int, tint string) {
-	cacheKey := key + tint + "|filled"
-	if icons[cacheKey] == nil {
-		icons[cacheKey], _ = ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="` + tint + `" stroke="` + tint + `" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">` + paths[key] + `</svg>`))
-	}
-	ui.Image(icons[cacheKey]).Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
-}
 
 func (a *app) detailCard(title, key, summary string, details [][2]string) {
 	open := ui.NewSignal(a.expanded == key)
