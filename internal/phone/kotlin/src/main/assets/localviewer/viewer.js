@@ -122,6 +122,10 @@ async function start() {
   const canvas = document.querySelector('canvas');
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
   if (!context) { window.modelStatus = -2; return; }
+  // Paint the stage white before the async fetch/parse: an alpha:false
+  // canvas otherwise shows its default black clear for the whole load.
+  context.clearColor(1, 1, 1, 1);
+  context.clear(context.COLOR_BUFFER_BIT);
   const response = await fetch('/model.glb', { cache: 'no-store', credentials: 'omit', redirect: 'error' });
   check(response.ok);
   const bytes = await response.arrayBuffer();
@@ -239,6 +243,7 @@ async function start() {
   addEventListener('resize', resize);
   resize();
   check(!context.isContextLost() && renderer.info.render.triangles > 0);
+  document.getElementById('loading')?.remove();
   window.modelStatus = 1;
 }
-start().catch(() => { window.modelStatus = -1; });
+start().catch(() => { document.getElementById('loading')?.remove(); window.modelStatus = -1; });

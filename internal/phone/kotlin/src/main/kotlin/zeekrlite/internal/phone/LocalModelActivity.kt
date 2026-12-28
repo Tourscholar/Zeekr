@@ -137,7 +137,7 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
         }
         return super.dispatchTouchEvent(e)
     }
-    private val paint = Color.rgb(245, 246, 248)
+    private val paint = Color.WHITE
     private val message = TextView(context).apply {
         setTextColor(Color.rgb(102,112,133))
         textSize = 14f

@@ -2,7 +2,7 @@
   "name": "Zeekr",
   "displayName": "Zeekr",
   "identifier": "app.zeekrlite.vehicle",
-  "version": "0.11.4",
+  "version": "0.11.5",
   "icon": "art/icon.png",
   "android": {
     "minSdk": 26,
