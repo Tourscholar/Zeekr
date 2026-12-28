@@ -51,6 +51,9 @@ type app struct {
 	// the gateway reply for display under the row.
 	ctrlConfirm string
 	ctrlResult  string
+	// pollGen cancels stale post-control polling when a newer
+	// control action supersedes it.
+	pollGen int
 }
 
 func localClient() *z.Client {
@@ -372,10 +375,12 @@ func (a *app) sendControl(action, label string) {
 		return func() {
 			a.warning = warning
 			if res.Kind == "accepted" {
-				a.ctrlResult = label + "指令已接受，正在刷新车况"
-				a.flashResult = a.ctrlResult
+				// No status line: the icon/state flipping is the
+				// feedback. Poll until the car reports the change.
+				a.ctrlResult = ""
+				a.flashResult = ""
 				a.redraw()
-				a.refresh()
+				a.pollAfterControl(action)
 			} else {
 				a.ctrlResult = fmt.Sprintf("%s失败 kind=%s http=%d code=%s msg=%s",
 					label, res.Kind, res.HTTP, res.Code, res.Msg)
@@ -384,6 +389,51 @@ func (a *app) sendControl(action, label string) {
 			}
 		}, nil
 	})
+}
+
+// controlReached reports whether status already shows the state
+// the action asked for. Flash has no persistent state.
+func controlReached(action string, d z.Status) bool {
+	want := map[string]struct {
+		field *bool
+		on    bool
+	}{
+		"lock":       {d.Locked, true},
+		"unlock":     {d.Locked, false},
+		"ac_on":      {d.AC, true},
+		"ac_off":     {d.AC, false},
+		"sentry_on":  {d.Sentry, true},
+		"sentry_off": {d.Sentry, false},
+	}
+	w, ok := want[action]
+	return ok && w.field != nil && *w.field == w.on
+}
+
+// pollAfterControl refreshes repeatedly after an accepted command:
+// the car takes seconds to apply and report, so one immediate
+// refresh (the old behaviour) almost always showed the old state
+// and forced a manual pull-to-refresh.
+func (a *app) pollAfterControl(action string) {
+	a.pollGen++
+	gen := a.pollGen
+	c := ui.Current()
+	go func() {
+		for _, delay := range []time.Duration{3 * time.Second, 4 * time.Second, 5 * time.Second, 7 * time.Second, 10 * time.Second} {
+			time.Sleep(delay)
+			done := make(chan bool, 1)
+			c.Post(func() {
+				if gen != a.pollGen || controlReached(action, a.status) {
+					done <- true
+					return
+				}
+				a.refresh()
+				done <- false
+			})
+			if <-done {
+				return
+			}
+		}
+	}()
 }
 
 func (a *app) logout() {
