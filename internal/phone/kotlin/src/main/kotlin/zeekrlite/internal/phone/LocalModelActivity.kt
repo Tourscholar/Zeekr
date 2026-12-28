@@ -24,9 +24,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 
-// Origin bumped (local-model -> local-mode2) in 0.11.6 so WebView's HTTP
-// cache can never serve a stale viewer page from an older install.
-private const val ORIGIN = "https://local-mode2.invalid/"
+// Keep this origin stable: shouldInterceptRequest matches it exactly;
+// renaming it in 0.11.6 broke interception (ERR_INVALID_RESPONSE).
+private const val ORIGIN = "https://local-model.invalid/"
 private const val LIMIT = 64 * 1024 * 1024
 private const val PICK = 701
 
@@ -141,6 +141,10 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
     }
     private val paint = Color.WHITE
     private val message = TextView(context).apply {
+        // Opaque white host mask over the WebView until the first
+        // model frame is ready (poll hides this on status 1), so the
+        // stage never shows the WebView's black surface while loading.
+        setBackgroundColor(Color.WHITE)
         setTextColor(Color.rgb(102,112,133))
         textSize = 14f
         gravity = Gravity.CENTER
