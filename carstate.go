@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -41,11 +40,6 @@ const (
 	doorOpenAngle = 0.72 // ~41 degrees, matches viewer.js
 )
 
-// Official-site 001 (2025, 晨雾米 + black roof) exported GLB, embedded
-// in the APK only; it is not committed to the public repo.
-//go:embed model001.glb
-var model001GLB []byte
-
 var model7XURLs = []string{
 	"https://raw.githubusercontent.com/tufeikafei/zeekr-7x-card/main/zeekr-7x-glacier-v213.glb",
 	"https://cdn.jsdelivr.net/gh/tufeikafei/zeekr-7x-card@main/zeekr-7x-glacier-v213.glb",
@@ -80,7 +74,10 @@ func (a *app) prepareCarModel() bool {
 	imported := filepath.Join(nb, "local-model.glb")
 	marker := filepath.Join(nb, "car-model.txt")
 	if !a.is7X() {
-		a.installCarModelBytes(model001GLB, imported, marker, "001mi-r2")
+		// 001 uses the host's original cached model
+		// (zeekr001_2025.glb). Remove any model we installed
+		// (official-site 001 or 7X) so the host falls back to it.
+		removeInstalledModel(imported, marker)
 		return true
 	}
 	cache := a.carCachePath()
@@ -199,7 +196,22 @@ func (a *app) publishCarState() {
 		}
 		return
 	}
-	a.installCarModelBytes(model001GLB, filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"), "001mi-r2")
+	// 001 original model has no door nodes; nothing to publish.
+	removeInstalledModel(filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"))
+}
+
+// removeInstalledModel deletes a model file we installed earlier
+// (tagged 7x or 001mi*), leaving user-imported models untouched.
+func removeInstalledModel(imported, marker string) {
+	tag, err := os.ReadFile(marker)
+	if err != nil {
+		return
+	}
+	s := string(tag)
+	if s == "7x" || (len(s) >= 5 && s[:5] == "001mi") {
+		_ = os.Remove(imported)
+		_ = os.Remove(marker)
+	}
 }
 
 // patchDoorRotations sets Door_*/Glass_* node Y rotations in a GLB
