@@ -35,6 +35,7 @@ import (
 // HOME is the app files dir on Android (set by the MyGo host), so
 // no_backup is its sibling.
 const (
+	model001Bytes = 4597592 // zeekr001_2025.glb, host-verified size
 	model7XBytes  = 8540552
 	model7XDigest = "b35c01f5ea3f47415ce3d201a99f4d716459fc1e2a9dbcb356d81f521edafbec"
 	doorOpenAngle = 0.72 // ~41 degrees, matches viewer.js
@@ -75,9 +76,27 @@ func (a *app) prepareCarModel() bool {
 	marker := filepath.Join(nb, "car-model.txt")
 	if !a.is7X() {
 		// 001 uses the host's original cached model
-		// (zeekr001_2025.glb). Remove any model we installed
-		// (official-site 001 or 7X) so the host falls back to it.
-		removeInstalledModel(imported, marker)
+		// (zeekr001_2025.glb). The official-site model installed
+		// by 0.11.16-0.11.20 fails to render on device and the
+		// marker-gated removal in 0.11.21 did not clear it, so
+		// 0.11.22 force-clears the imported slot once,
+		// unconditionally, plus any truncated original cache
+		// (the host writes downloads in place, so an interrupted
+		// fetch leaves a partial file it then previews forever).
+		// The host re-downloads the verified original when the
+		// cache is absent or the wrong size.
+		reset := filepath.Join(nb, "model-reset-0.11.22.done")
+		if _, err := os.Stat(reset); err != nil {
+			_ = os.Remove(imported)
+			_ = os.Remove(marker)
+			_ = os.Remove(filepath.Join(nb, "001-0e95127f.glb"))
+			_ = os.WriteFile(reset, []byte("done"), 0o600)
+		} else {
+			removeInstalledModel(imported, marker)
+			if st, err := os.Stat(filepath.Join(nb, "001-0e95127f.glb")); err == nil && st.Size() != model001Bytes {
+				_ = os.Remove(filepath.Join(nb, "001-0e95127f.glb"))
+			}
+		}
 		return true
 	}
 	cache := a.carCachePath()
