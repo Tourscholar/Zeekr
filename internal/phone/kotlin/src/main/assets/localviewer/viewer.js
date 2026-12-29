@@ -236,6 +236,81 @@ async function start() {
       lastTap = now;
     }
   });
+
+  // Dynamic doors: models with independent Door_* nodes (7X verified:
+  // Door_LF/RF/LB/RB + Glass_* sharing the hinge pivot) rotate around
+  // the hinge Y axis. Front of car is -Z, doors extend +Z from the
+  // hinge, so left doors open with negative Y rotation, right positive.
+  const doorNodes = {};
+  model.traverse(node => {
+    if (/^(Door|Glass)_(LF|RF|LB|RB)$/.test(node.name)) doorNodes[node.name] = node;
+  });
+  const doorTarget = { LF: 0, RF: 0, LB: 0, RB: 0 };
+  const doorAngle = { LF: 0, RF: 0, LB: 0, RB: 0 };
+  const OPEN = 0.72; // ~41 degrees
+  let doorAnimating = false;
+  const doorStep = () => {
+    let moving = false;
+    for (const k of Object.keys(doorTarget)) {
+      const d = doorTarget[k] - doorAngle[k];
+      if (Math.abs(d) > 0.002) { doorAngle[k] += d * 0.16; moving = true; }
+      else doorAngle[k] = doorTarget[k];
+      for (const part of ['Door_', 'Glass_']) {
+        const n = doorNodes[part + k];
+        if (n) n.rotation.y = doorAngle[k];
+      }
+    }
+    render();
+    if (moving) requestAnimationFrame(doorStep);
+    else doorAnimating = false;
+  };
+  window.setDoorState = state => {
+    try {
+      const s = typeof state === 'string' ? JSON.parse(state) : state;
+      doorTarget.LF = s.fl ? -OPEN : 0;
+      doorTarget.RF = s.fr ? OPEN : 0;
+      doorTarget.LB = s.rl ? -OPEN : 0;
+      doorTarget.RB = s.rr ? OPEN : 0;
+      if (!doorAnimating) { doorAnimating = true; requestAnimationFrame(doorStep); }
+    } catch (e) { /* keep current pose */ }
+  };
+
+
+  // Door state arrives as node rotations inside model.glb (Go
+  // rewrites the installed file after each status refresh; the host
+  // intercept serves the current file). Poll it, animate to the new
+  // angles, and reload if the model itself changed (001 <-> 7X).
+  for (const k of Object.keys(doorTarget)) {
+    const n = doorNodes['Door_' + k];
+    if (n) doorAngle[k] = doorTarget[k] = n.rotation.y;
+  }
+  const nodeSignature = Object.keys(doorNodes).sort().join(',');
+  let polling = false;
+  setInterval(async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      const r = await fetch('/model.glb', { cache: 'no-store', credentials: 'omit' });
+      if (!r.ok) return;
+      const buf = await r.arrayBuffer();
+      const dv = new DataView(buf);
+      const jsonLen = dv.getUint32(12, true);
+      const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
+      const names = (doc.nodes || []).map(n => n.name || '');
+      const sig = names.filter(n => /^(Door|Glass)_(LF|RF|LB|RB)$/.test(n)).sort().join(',');
+      if (sig !== nodeSignature && sig !== '') { location.reload(); return; }
+      let changed = false;
+      for (const n of doc.nodes || []) {
+        const m = /^Door_(LF|RF|LB|RB)$/.exec(n.name || '');
+        if (!m || !Array.isArray(n.rotation)) continue;
+        const angle = 2 * Math.atan2(n.rotation[1] || 0, n.rotation[3] ?? 1);
+        if (Math.abs(angle - doorTarget[m[1]]) > 0.01) { doorTarget[m[1]] = angle; changed = true; }
+      }
+      if (changed && !doorAnimating) { doorAnimating = true; requestAnimationFrame(doorStep); }
+    } catch (e) { /* keep current pose */ }
+    finally { polling = false; }
+  }, 2500);
+
   addEventListener('resize', resize);
   resize();
   check(!context.isContextLost() && renderer.info.render.triangles > 0);

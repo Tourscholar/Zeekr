@@ -22,6 +22,7 @@ type Status struct {
 	Battery, Range, Odometer, Cabin, Outside, Power, Minutes, Speed    *float64
 	PressureFL, PressureFR, PressureRL, PressureRR                     *float64
 	Locked, Charging, Plugged, DoorsClosed, WindowsClosed, TrunkClosed *bool
+	DoorFL, DoorFR, DoorRL, DoorRR                                     *bool // true = open
 	Humidity, TargetTemp, Trip1, Trip2                                 *float64
 	ChargeVoltage, ChargeCurrent, ChargeSpeed                          *float64
 	AuxSOC, AuxHealth                                                  *float64

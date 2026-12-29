@@ -157,6 +157,8 @@ def _status(data):
         'ServiceDays': data['service'].get('days_to_service'),
         'ServiceKM': data['service'].get('distance_to_service'),
         'Locked': data['locks'].get('central'), 'Charging': charging,
+        'DoorFL': doors.get('fl'), 'DoorFR': doors.get('fr'),
+        'DoorRL': doors.get('rl'), 'DoorRR': doors.get('rr'),
         'Plugged': plugged, 'DoorsClosed': _closed(doors),
         'WindowsClosed': _closed(data['windows']),
         'TrunkClosed': None if trunk is None else not trunk,

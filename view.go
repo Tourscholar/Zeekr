@@ -1271,6 +1271,9 @@ func (a *app) ensureCar() bool {
 	if a.car != nil {
 		return true
 	}
+	if !a.prepareCarModel() {
+		return false
+	}
 	stage, err := phone.NewCarStage()
 	if err != nil {
 		return false
@@ -1362,9 +1365,6 @@ func (a *app) modelPage() {
 		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(24), s.Justify(s.Center)).Children(func() {
 			ui.Row().Style(s.Background(well), s.Radius(999), s.Padding(5, 12)).Children(func() {
 				ui.Text(a.modelHint()).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LineHeight(1.15))
-				if a.is7X() {
-					ui.Text("导入 7X 车模").Style(s.FontSize(12), s.TextColor(ink), s.FontWeight(s.Medium)).OnClick(func() { a.car.ImportModel() })
-				}
 				ui.Text("拖动旋转 · 双指缩放 · 双击复位").Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LineHeight(1.15))
 			})
 		})

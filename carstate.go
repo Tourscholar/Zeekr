@@ -1,0 +1,273 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// 7X model + dynamic doors without touching the shipped dex (the host
+// class is R8-obfuscated and its Reset is inlined into the module
+// dispatch, so a replacement host class cannot be swapped in by
+// base-replacement packaging). Instead Go owns the model file the
+// existing host already loads:
+//
+//   - The host previews no_backup/local-model.glb when present, else
+//     the cached 001 model. For a 7X vehicle Go downloads the 7X GLB
+//     at runtime (verified size + SHA-256, cached in PathUserData,
+//     never bundled or committed) and installs it as local-model.glb
+//     before the stage is created. For 001 it removes a 7X install.
+//   - Door state is encoded as Door_*/Glass_* node rotations inside
+//     the installed GLB. The viewer polls /model.glb, reads those
+//     rotations and animates the doors; a changed node signature
+//     (model switch) reloads the viewer.
+//
+// HOME is the app files dir on Android (set by the MyGo host), so
+// no_backup is its sibling.
+const (
+	model7XBytes  = 8540552
+	model7XDigest = "b35c01f5ea3f47415ce3d201a99f4d716459fc1e2a9dbcb356d81f521edafbec"
+	doorOpenAngle = 0.72 // ~41 degrees, matches viewer.js
+)
+
+var model7XURLs = []string{
+	"https://raw.githubusercontent.com/tufeikafei/zeekr-7x-card/main/zeekr-7x-glacier-v213.glb",
+	"https://cdn.jsdelivr.net/gh/tufeikafei/zeekr-7x-card@main/zeekr-7x-glacier-v213.glb",
+}
+
+func openFlag(p *bool) bool { return p != nil && *p }
+
+func noBackupDir() string {
+	home := os.Getenv("HOME")
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, "..", "no_backup")
+}
+
+func (a *app) carCachePath() string {
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil || dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "zeekr-7x.glb")
+}
+
+// prepareCarModel reports whether the stage may be created now. For
+// 7X it installs the cached model first, downloading it in the
+// background on first use (hero stays white meanwhile).
+func (a *app) prepareCarModel() bool {
+	nb := noBackupDir()
+	if nb == "" {
+		return true
+	}
+	imported := filepath.Join(nb, "local-model.glb")
+	marker := filepath.Join(nb, "car-model.txt")
+	if !a.is7X() {
+		if b, err := os.ReadFile(marker); err == nil && string(b) == "7x" {
+			_ = os.Remove(imported)
+			_ = os.Remove(marker)
+		}
+		return true
+	}
+	cache := a.carCachePath()
+	if cache == "" {
+		return true
+	}
+	if st, err := os.Stat(cache); err != nil || st.Size() != model7XBytes {
+		if !a.carDownloading {
+			a.carDownloading = true
+			c := ui.Current()
+			go func() {
+				download7X(cache)
+				c.Post(func() {
+					a.carDownloading = false
+					a.redraw()
+				})
+			}()
+		}
+		return false
+	}
+	a.installCarModel(cache, imported, marker)
+	return true
+}
+
+func download7X(cache string) {
+	for _, url := range model7XURLs {
+		if fetchVerified7X(url, cache) {
+			return
+		}
+	}
+}
+
+func fetchVerified7X(url, cache string) bool {
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		if resp != nil {
+			resp.Body.Close()
+		}
+		return false
+	}
+	defer resp.Body.Close()
+	tmp := cache + ".part"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return false
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, model7XBytes+1))
+	f.Close()
+	if err != nil || n != model7XBytes || hex.EncodeToString(h.Sum(nil)) != model7XDigest {
+		_ = os.Remove(tmp)
+		return false
+	}
+	return os.Rename(tmp, cache) == nil
+}
+
+// installCarModel writes the cached GLB with current door rotations
+// to the host's imported-model slot, atomically.
+func (a *app) installCarModel(cache, imported, marker string) {
+	data, err := os.ReadFile(cache)
+	if err != nil {
+		return
+	}
+	patched, err := patchDoorRotations(data, a.doorOpen())
+	if err != nil {
+		patched = data
+	}
+	tmp := imported + ".part"
+	if os.WriteFile(tmp, patched, 0o600) == nil && os.Rename(tmp, imported) == nil {
+		_ = os.WriteFile(marker, []byte("7x"), 0o600)
+	}
+}
+
+func (a *app) doorOpen() map[string]bool {
+	return map[string]bool{
+		"LF": openFlag(a.status.DoorFL),
+		"RF": openFlag(a.status.DoorFR),
+		"LB": openFlag(a.status.DoorRL),
+		"RB": openFlag(a.status.DoorRR),
+	}
+}
+
+// publishCarState re-installs the model file with fresh door
+// rotations after a status refresh; the viewer poll animates to
+// them. Also writes car-state.json for a future rebuilt host.
+func (a *app) publishCarState() {
+	a.carSeq++
+	model := "001"
+	if a.is7X() {
+		model = "7x"
+	}
+	if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && dir != "" {
+		st := map[string]any{
+			"model": model, "seq": a.carSeq,
+			"fl": openFlag(a.status.DoorFL), "fr": openFlag(a.status.DoorFR),
+			"rl": openFlag(a.status.DoorRL), "rr": openFlag(a.status.DoorRR),
+		}
+		if data, err := json.Marshal(st); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "car-state.json"), data, 0o600)
+		}
+	}
+	nb := noBackupDir()
+	if nb == "" {
+		return
+	}
+	if a.is7X() {
+		if cache := a.carCachePath(); cache != "" {
+			if st, err := os.Stat(cache); err == nil && st.Size() == model7XBytes {
+				a.installCarModel(cache, filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"))
+			}
+		}
+		return
+	}
+	// 001: patch the host-cached model in place if it has door nodes.
+	saved := filepath.Join(nb, "001-0e95127f.glb")
+	if data, err := os.ReadFile(saved); err == nil {
+		if patched, err := patchDoorRotations(data, a.doorOpen()); err == nil {
+			tmp := saved + ".part"
+			if os.WriteFile(tmp, patched, 0o600) == nil {
+				_ = os.Rename(tmp, saved)
+			}
+		}
+	}
+}
+
+// patchDoorRotations sets Door_*/Glass_* node Y rotations in a GLB
+// (left doors negative, right positive; front of car is -Z and doors
+// extend +Z from the hinge). Returns an error when the model has no
+// door nodes, so callers can keep the original bytes.
+func patchDoorRotations(glb []byte, open map[string]bool) ([]byte, error) {
+	if len(glb) < 20 || binary.LittleEndian.Uint32(glb) != 0x46546c67 {
+		return nil, errNoDoors
+	}
+	jsonLen := int(binary.LittleEndian.Uint32(glb[12:]))
+	if 20+jsonLen > len(glb) {
+		return nil, errNoDoors
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(glb[20:20+jsonLen], &doc); err != nil {
+		return nil, err
+	}
+	nodes, _ := doc["nodes"].([]any)
+	found := false
+	for _, raw := range nodes {
+		node, _ := raw.(map[string]any)
+		name, _ := node["name"].(string)
+		if !((len(name) == 7 && name[:5] == "Door_") || (len(name) == 8 && name[:6] == "Glass_")) {
+			continue
+		}
+		key := name[len(name)-2:]
+		isOpen, ok := open[key]
+		if !ok {
+			continue
+		}
+		found = true
+		angle := 0.0
+		if isOpen {
+			angle = doorOpenAngle
+			if key[0] == 'L' {
+				angle = -angle
+			}
+		}
+		node["rotation"] = []float64{0, math.Sin(angle / 2), 0, math.Cos(angle / 2)}
+	}
+	if !found {
+		return nil, errNoDoors
+	}
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+	for len(encoded)%4 != 0 {
+		encoded = append(encoded, ' ')
+	}
+	rest := glb[20+jsonLen:]
+	out := make([]byte, 0, 20+len(encoded)+len(rest))
+	out = append(out, glb[:12]...)
+	var word [4]byte
+	binary.LittleEndian.PutUint32(word[:], uint32(len(encoded)))
+	out = append(out, word[:]...)
+	out = append(out, glb[16:20]...)
+	out = append(out, encoded...)
+	out = append(out, rest...)
+	binary.LittleEndian.PutUint32(out[8:], uint32(len(out)))
+	return out, nil
+}
+
+var errNoDoors = &doorError{"no door nodes"}
+
+type doorError struct{ s string }
+
+func (e *doorError) Error() string { return e.s }
