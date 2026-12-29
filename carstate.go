@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -41,6 +42,13 @@ const (
 	doorOpenAngle = 0.72 // ~41 degrees, matches viewer.js
 )
 
+// Original 001 model (zeekr001_2025.glb) bundled in the APK so
+// startup never depends on a re-download or a possibly corrupt
+// host cache. Not committed to the public repo (.gitignore).
+//
+//go:embed model001.glb
+var model001GLB []byte
+
 var model7XURLs = []string{
 	"https://raw.githubusercontent.com/tufeikafei/zeekr-7x-card/main/zeekr-7x-glacier-v213.glb",
 	"https://cdn.jsdelivr.net/gh/tufeikafei/zeekr-7x-card@main/zeekr-7x-glacier-v213.glb",
@@ -75,28 +83,11 @@ func (a *app) prepareCarModel() bool {
 	imported := filepath.Join(nb, "local-model.glb")
 	marker := filepath.Join(nb, "car-model.txt")
 	if !a.is7X() {
-		// 001 uses the host's original cached model
-		// (zeekr001_2025.glb). The official-site model installed
-		// by 0.11.16-0.11.20 fails to render on device and the
-		// marker-gated removal in 0.11.21 did not clear it, so
-		// 0.11.22 force-clears the imported slot once,
-		// unconditionally, plus any truncated original cache
-		// (the host writes downloads in place, so an interrupted
-		// fetch leaves a partial file it then previews forever).
-		// The host re-downloads the verified original when the
-		// cache is absent or the wrong size.
-		reset := filepath.Join(nb, "model-reset-0.11.22.done")
-		if _, err := os.Stat(reset); err != nil {
-			_ = os.Remove(imported)
-			_ = os.Remove(marker)
-			_ = os.Remove(filepath.Join(nb, "001-0e95127f.glb"))
-			_ = os.WriteFile(reset, []byte("done"), 0o600)
-		} else {
-			removeInstalledModel(imported, marker)
-			if st, err := os.Stat(filepath.Join(nb, "001-0e95127f.glb")); err == nil && st.Size() != model001Bytes {
-				_ = os.Remove(filepath.Join(nb, "001-0e95127f.glb"))
-			}
-		}
+		// 001: install the bundled original model straight into
+		// the host slot, overwriting whatever residual model
+		// (official-site install, corrupt cache) is there.
+		// No download involved.
+		a.ensureOriginalModel(imported, marker)
 		return true
 	}
 	cache := a.carCachePath()
@@ -215,8 +206,21 @@ func (a *app) publishCarState() {
 		}
 		return
 	}
-	// 001 original model has no door nodes; nothing to publish.
-	removeInstalledModel(filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"))
+	// 001 original model has no door nodes; just keep the
+	// bundled original installed in the slot.
+	a.ensureOriginalModel(filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"))
+}
+
+
+// ensureOriginalModel installs the bundled original 001 GLB into
+// the host slot unless it is already there (marker + exact size).
+func (a *app) ensureOriginalModel(imported, marker string) {
+	if tag, err := os.ReadFile(marker); err == nil && string(tag) == "001orig" {
+		if st, err := os.Stat(imported); err == nil && st.Size() == model001Bytes {
+			return
+		}
+	}
+	a.installCarModelBytes(model001GLB, imported, marker, "001orig")
 }
 
 // removeInstalledModel deletes a model file we installed earlier
@@ -227,7 +231,7 @@ func removeInstalledModel(imported, marker string) {
 		return
 	}
 	s := string(tag)
-	if s == "7x" || (len(s) >= 5 && s[:5] == "001mi") {
+	if s == "7x" || s == "001orig" || (len(s) >= 5 && s[:5] == "001mi") {
 		_ = os.Remove(imported)
 		_ = os.Remove(marker)
 	}
