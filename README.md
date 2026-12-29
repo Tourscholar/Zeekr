@@ -15,7 +15,6 @@
 - 车辆数据客户端：Python（`internal/phone/kotlin/src/main/python/`），
   短信登录通道基于 [RexzeLu/zeekr_ha](https://github.com/RexzeLu/zeekr_ha)（MIT）
 - 三维车模：WebView + three.js（`assets/localviewer/`），模型运行时下载缓存
-- 极氪 7X：按车型识别，车模页提供 GLB 导入入口。可用模型：Sketchfab「Zeekr 7X 2025」by ItsDiyor（CC BY 4.0，https://sketchfab.com/3d-models/665a30d4c74048e4aec4749411844062 ，下载需登录 Sketchfab，下载后在 App 内导入）
 - 地图与位置：高德 Android SDK + 高德 Web 服务（逆地理 / 静态地图）
 
 ## 配置（构建前必填）

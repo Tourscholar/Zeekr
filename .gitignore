@@ -1,2 +1,28 @@
-model001.glb
-*.glb
+# Secrets — never commit
+.env
+.env.*
+*.keystore
+*.jks
+*.pem
+*.key
+local.properties
+tokens.json
+session*.json
+
+# Build outputs
+*.apk
+*.aab
+*.so
+dist/
+build/
+.mygo/
+
+# Python
+__pycache__/
+*.pyc
+
+# Go / editors / OS
+*.test
+.idea/
+.vscode/
+.DS_Store

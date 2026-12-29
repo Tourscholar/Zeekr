@@ -157,8 +157,6 @@ def _status(data):
         'ServiceDays': data['service'].get('days_to_service'),
         'ServiceKM': data['service'].get('distance_to_service'),
         'Locked': data['locks'].get('central'), 'Charging': charging,
-        'DoorFL': doors.get('fl'), 'DoorFR': doors.get('fr'),
-        'DoorRL': doors.get('rl'), 'DoorRR': doors.get('rr'),
         'Plugged': plugged, 'DoorsClosed': _closed(doors),
         'WindowsClosed': _closed(data['windows']),
         'TrunkClosed': None if trunk is None else not trunk,
@@ -227,8 +225,7 @@ def _private_names(vehicles):
         label = ''
         if nick and nick != plate and nick != vin and (not plate or plate not in nick) and (not vin or vin not in nick):
             label = nick
-        model = str(meta.get('model') or meta.get('series') or '').strip()
-        result.append({'ID': v.vin, 'Name': label, 'Model': model})
+        result.append({'ID': v.vin, 'Name': label})
     return result
 
 

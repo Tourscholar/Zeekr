@@ -63,13 +63,6 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
     private val worker = Executors.newSingleThreadExecutor()
     private val saved = File(context.noBackupFilesDir, "001-0e95127f.glb")
     private val imported = File(context.noBackupFilesDir, "local-model.glb")
-    private val saved7x = File(context.noBackupFilesDir, "7x-b35c01f5.glb")
-    // Model + door state published by the Go layer (see carstate.go):
-    // {"model":"001"|"7x","fl":bool,"fr":bool,"rl":bool,"rr":bool,"seq":n}
-    private var stateModel = "001"
-    private var stateSeq = -1
-    private var stateDoors = "{}"
-    private var loadedModel = ""
     private var viewer: WebView? = null
     private var pending: File? = null
     private var loading = false
@@ -78,28 +71,6 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
     private var rotating = false
     private var downX = 0f
     private var downY = 0f
-
-    private fun readState(): Boolean {
-        val candidates = listOf(
-            File(context.filesDir, "car-state.json"),
-            File(context.noBackupFilesDir, "car-state.json"))
-        for (f in candidates) {
-            try {
-                if (!f.isFile) continue
-                val text = f.readText()
-                val model = Regex("\"model\"\\s*:\\s*\"(7x|001)\"").find(text)?.groupValues?.get(1) ?: continue
-                val seq = Regex("\"seq\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: -1
-                stateModel = model
-                stateDoors = text
-                if (seq != stateSeq) { stateSeq = seq; return true }
-                return false
-            } catch (_: Exception) { /* try next candidate */ }
-        }
-        return false
-    }
-    private fun applyDoors() {
-        viewer?.evaluateJavascript("window.setDoorState?.(" + org.json.JSONObject.quote(stateDoors) + ")", null)
-    }
 
     private fun holder(): SurfaceWindow? =
         HostImpl.windows.values.filterIsInstance<SurfaceWindow>().firstOrNull()
@@ -187,16 +158,10 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
     init {
         setBackgroundColor(paint)
         addView(message, -1, -1)
-        readState()
         post { load(null) }
     }
     override fun reset() {
-        // Go pokes Reset after publishing car-state.json; a changed
-        // seq means apply model/doors, otherwise it is a plain reset.
-        val changed = readState()
-        if (changed && stateModel != loadedModel && !loading) { load(null); return }
         if (!loading && viewer == null) load(null)
-        else if (changed) applyDoors()
         else viewer?.evaluateJavascript("window.resetView?.()", null)
     }
     override fun importModel() {
@@ -210,36 +175,18 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
         closeViewer()
         loading = true
         message.visibility = View.VISIBLE
-        val is7x = stateModel == "7x"
-        val cached = when {
-            uri != null -> imported
-            is7x -> saved7x
-            imported.isFile -> imported
-            else -> saved
-        }
+        val cached = if (imported.isFile) imported else saved
         if (uri == null && cached.isFile) return preview(cached)
-        message.text = when {
-            uri != null -> "正在导入车模…"
-            is7x -> "首次加载 7X 车模  ·  8.1 MB"
-            else -> "首次加载 001 车模  ·  4.4 MB"
-        }
+        message.text = if (uri != null) "正在导入车模…" else "首次加载 001 车模  ·  4.4 MB"
         worker.execute {
             var temp: File? = null
             try {
                 val file = File.createTempFile("car-", ".part", context.noBackupFilesDir)
                 temp = file
-                when {
-                    uri != null -> copyModel(uri, file)
-                    stateModel == "7x" -> fetch7X(file)
-                    else -> fetch001(file)
-                }
+                if (uri == null) fetch001(file) else copyModel(uri, file)
                 post {
                     pending = file
-                    preview(file, when {
-                        uri != null -> imported
-                        stateModel == "7x" -> saved7x
-                        else -> saved
-                    })
+                    preview(file, if (uri == null) saved else imported)
                 }
             } catch (_: Exception) {
                 temp?.delete()
@@ -270,7 +217,7 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
         }
     }
 
-    private fun preview(file: File, destination: File = if (stateModel == "7x") saved7x else saved) {
+    private fun preview(file: File, destination: File = saved) {
         message.text = "正在检查并加载模型…"
         val web = try { WebView(context) } catch (_: Exception) { return fail("请更新系统 WebView 后重试") }
         viewer = web
@@ -333,10 +280,7 @@ class DashboardCar : FrameLayout(Native.context), CarStage {
                         if (pending?.renameTo(destination) == false) return@evaluateJavascript fail("保存失败，请检查可用空间")
                         pending = null
                         loading = false
-                        loadedModel = stateModel
                         message.visibility = View.GONE
-                        readState()
-                        applyDoors()
                     }
                     status == "-2" -> fail("无法启动 WebGL 2，请更新系统 WebView")
                     status == "-1" -> fail("模型无效或超出限制，请选择内嵌贴图的未压缩 GLB")

@@ -22,8 +22,8 @@ type app struct {
 	place  phone.PlaceMap
 	// car is the live 3D stage (WebView) in the fixed home hero,
 	// reused by the full-screen model page.
-	car phone.CarStage
-	// carMask covers the WebView stage with a white loading cover
+	car                        phone.CarStage
+	// carMask covers the WebView stage with the static car frame
 	// until the model has had time to load: the native WebView
 	// surface is opaque black from creation until its first
 	// frame, and no page/host background reaches it. The Go
@@ -31,11 +31,9 @@ type app struct {
 	// the scroll fade veil), so an opaque Go overlay is the
 	// only reliable cover. Signal-driven so removing it does
 	// not redraw/remount the stage.
-	carMask                    *ui.Signal[bool]
-	carMaskArmed               bool
-	carSeq                     int
-	carDownloading             bool
-	viewID                     *ui.Signal[int]
+	carMask      *ui.Signal[bool]
+	carMaskArmed bool
+	viewID       *ui.Signal[int]
 	phone, code, message, busy *ui.Signal[string]
 	cooldown                   *ui.Signal[int]
 	refreshing                 *ui.Signal[bool]
@@ -262,7 +260,6 @@ func (a *app) refresh() {
 		return func() {
 			a.warning = warning
 			a.accept(status, time.Now())
-			a.publishCarState()
 			a.booting = false
 			a.locate()
 			a.fetchSentryPics()

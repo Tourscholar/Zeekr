@@ -133,19 +133,6 @@ async function start() {
   const radius = size.length() / 2;
   check(Number.isFinite(radius) && radius > 0);
   model.position.sub(box.getCenter(new Three.Vector3()));
-  // Official-model paint is metallic 0.5 with no environment map in
-  // this viewer, so light colours (e.g. morning-mist beige) render
-  // near black. Drop paint metalness so diffuse light shows the
-  // actual colour; keep clearcoat for the glossy highlight.
-  model.traverse(node => {
-    if (!node.isMesh) return;
-    for (const mat of [].concat(node.material || [])) {
-      if (/^car_paint_/.test(mat.name || '')) {
-        mat.metalness = 0;
-        mat.roughness = Math.max(mat.roughness || 0, 0.38);
-      }
-    }
-  });
   const scene = new Three.Scene();
   // Showroom stage: seamless ground disc with a real contact shadow, so the
   // car sits on the page instead of floating over a CSS ellipse.
@@ -178,7 +165,7 @@ async function start() {
   glow.position.y = groundY - radius * 0.002;
   scene.add(glow);
   model.traverse(node => { if (node.isMesh) node.castShadow = true; });
-  scene.add(model, new Three.HemisphereLight(0xffffff, 0xd8d2c8, 2.7), new Three.AmbientLight(0xffffff, 0.55));
+  scene.add(model, new Three.HemisphereLight(0xffffff, 0xb8c0cc, 1.6));
   const key = new Three.DirectionalLight(0xffffff, 2.35);
   key.position.set(radius * 1.4, radius * 2.2, radius * 0.9);
   key.castShadow = true;
@@ -193,8 +180,8 @@ async function start() {
   key.shadow.normalBias = radius * 0.008;
   key.shadow.radius = 6;
   scene.add(key);
-  for (const [x,y,z] of [[-3,2,-4], [0,1,5], [3,1,4], [-3,1,4]]) {
-    const fill = new Three.DirectionalLight(0xfff4e6, 1.35);
+  for (const [x,y,z] of [[-3,2,-4], [0,1,5]]) {
+    const fill = new Three.DirectionalLight(0xeaf2ff, 0.9);
     fill.position.set(x * radius, y * radius, z * radius);
     scene.add(fill);
   }
@@ -203,7 +190,6 @@ async function start() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = 2; // PCFSoftShadowMap
   renderer.toneMapping = Three.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.32;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const camera = new Three.PerspectiveCamera(38, 1, radius / 1000, radius * 150);
   const controls = new Three.OrbitControls(camera, canvas);
@@ -250,100 +236,6 @@ async function start() {
       lastTap = now;
     }
   });
-
-  // Dynamic doors: models with independent Door_* nodes (7X verified:
-  // Door_LF/RF/LB/RB + Glass_* sharing the hinge pivot) rotate around
-  // the hinge Y axis. Front of car is -Z, doors extend +Z from the
-  // hinge, so left doors open with negative Y rotation, right positive.
-  const doorNodes = {};
-  const doorBase = {}; // canonical base Y angle (0 or pi) per node
-  model.traverse(node => {
-    if (!/^(Door|Glass)_(LF|RF|LB|RB)$/.test(node.name)) return;
-    // Glass that is a child of a door follows it; never rotate twice.
-    if (node.name.startsWith('Glass_')) {
-      let p = node.parent, underDoor = false;
-      while (p) { if (/^Door_/.test(p.name || '')) { underDoor = true; break; } p = p.parent; }
-      if (underDoor) return;
-    }
-    doorNodes[node.name] = node;
-    const q = node.quaternion;
-    doorBase[node.name] = Math.round(2 * Math.atan2(q.y, q.w) / Math.PI) * Math.PI;
-  });
-  const relAngle = (name, qy, qw) => {
-    let a = 2 * Math.atan2(qy, qw) - (doorBase[name] || 0);
-    while (a > Math.PI) a -= 2 * Math.PI;
-    while (a < -Math.PI) a += 2 * Math.PI;
-    return a;
-  };
-  const doorTarget = { LF: 0, RF: 0, LB: 0, RB: 0 };
-  const doorAngle = { LF: 0, RF: 0, LB: 0, RB: 0 };
-  const OPEN = 0.72; // ~41 degrees
-  let doorAnimating = false;
-  const doorStep = () => {
-    let moving = false;
-    for (const k of Object.keys(doorTarget)) {
-      const d = doorTarget[k] - doorAngle[k];
-      if (Math.abs(d) > 0.002) { doorAngle[k] += d * 0.16; moving = true; }
-      else doorAngle[k] = doorTarget[k];
-      for (const part of ['Door_', 'Glass_']) {
-        const n = doorNodes[part + k];
-        if (n) {
-          const total = (doorBase[part + k] || 0) + doorAngle[k];
-          n.quaternion.set(0, Math.sin(total / 2), 0, Math.cos(total / 2));
-        }
-      }
-    }
-    render();
-    if (moving) requestAnimationFrame(doorStep);
-    else doorAnimating = false;
-  };
-  window.setDoorState = state => {
-    try {
-      const s = typeof state === 'string' ? JSON.parse(state) : state;
-      doorTarget.LF = s.fl ? -OPEN : 0;
-      doorTarget.RF = s.fr ? OPEN : 0;
-      doorTarget.LB = s.rl ? -OPEN : 0;
-      doorTarget.RB = s.rr ? OPEN : 0;
-      if (!doorAnimating) { doorAnimating = true; requestAnimationFrame(doorStep); }
-    } catch (e) { /* keep current pose */ }
-  };
-
-
-  // Door state arrives as node rotations inside model.glb (Go
-  // rewrites the installed file after each status refresh; the host
-  // intercept serves the current file). Poll it, animate to the new
-  // angles, and reload if the model itself changed (001 <-> 7X).
-  for (const k of Object.keys(doorTarget)) {
-    const n = doorNodes['Door_' + k];
-    if (n) doorAngle[k] = doorTarget[k] = relAngle('Door_' + k, n.quaternion.y, n.quaternion.w);
-  }
-  const nodeSignature = Object.keys(doorNodes).sort().join(',');
-  let polling = false;
-  setInterval(async () => {
-    if (polling) return;
-    polling = true;
-    try {
-      const r = await fetch('/model.glb', { cache: 'no-store', credentials: 'omit' });
-      if (!r.ok) return;
-      const buf = await r.arrayBuffer();
-      const dv = new DataView(buf);
-      const jsonLen = dv.getUint32(12, true);
-      const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
-      const names = (doc.nodes || []).map(n => n.name || '');
-      const sig = names.filter(n => /^(Door|Glass)_(LF|RF|LB|RB)$/.test(n)).sort().join(',');
-      if (sig !== nodeSignature && sig !== '') { location.reload(); return; }
-      let changed = false;
-      for (const n of doc.nodes || []) {
-        const m = /^Door_(LF|RF|LB|RB)$/.exec(n.name || '');
-        if (!m || !Array.isArray(n.rotation)) continue;
-        const angle = relAngle(n.name, n.rotation[1] || 0, n.rotation[3] ?? 1);
-        if (Math.abs(angle - doorTarget[m[1]]) > 0.01) { doorTarget[m[1]] = angle; changed = true; }
-      }
-      if (changed && !doorAnimating) { doorAnimating = true; requestAnimationFrame(doorStep); }
-    } catch (e) { /* keep current pose */ }
-    finally { polling = false; }
-  }, 2500);
-
   addEventListener('resize', resize);
   resize();
   check(!context.isContextLost() && renderer.info.render.triangles > 0);

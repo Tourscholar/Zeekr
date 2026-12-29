@@ -175,8 +175,6 @@ func (a *app) loginPage() {
 				}
 			})
 			a.notice()
-			gap(28)
-			text("非官方只读应用。登录可能使官方 App 退出。", 13, soft, s.Regular)
 		})
 	})
 }
@@ -200,7 +198,7 @@ func (a *app) phoneStepView() {
 		ready := validPhone(strings.TrimSpace(a.phone.Get())) && a.cooldown.Get() == 0 && !a.waiting()
 		back, fg := s.Hex("#D9DDE2"), slab
 		if ready {
-			back, fg = accent, slab
+			back, fg = ink, slab
 		}
 		label := "获取验证码"
 		if t := a.cooldown.Get(); t > 0 {
@@ -222,7 +220,7 @@ func (a *app) codeStepView() {
 					return fmt.Sprintf("%d 秒后重发", t)
 				}
 				return "重新获取"
-			}).Style(s.FontSize(14), s.TextColor(accent), s.FontWeight(s.Medium))
+			}).Style(s.FontSize(14), s.TextColor(ink), s.FontWeight(s.Medium))
 		})
 	})
 	underline()
@@ -231,7 +229,7 @@ func (a *app) codeStepView() {
 		ready := len(strings.TrimSpace(a.code.Get())) >= 4 && !a.waiting()
 		back := s.Hex("#D9DDE2")
 		if ready {
-			back = accent
+			back = ink
 		}
 		ui.Row().Style(across, s.Height(56), s.Justify(s.Center), s.Background(back), s.Radius(4)).Role(ui.RoleButton).Focusable().Label("登录").Disabled(func() bool { return !ready }).OnClick(a.login).Children(func() { text("登录", 17, slab, s.Medium) })
 	})
@@ -430,7 +428,7 @@ func (a *app) hero(d z.Status) {
 			}
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).AccessHidden(true)
 			if a.ensureCar() {
-				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label(a.carLabel())
+				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label("极氪 001，拖动旋转车模，双指缩放，双击复位")
 				a.carMaskOverlay()
 			}
 		})
@@ -1033,7 +1031,7 @@ func (a *app) mapAction(key, label string, fn func()) {
 	ui.Column().Style(s.Width(52), s.Align(s.Center), s.Gap(4), s.Padding(4, 0), s.Radius(12), cardPress).
 		Role(ui.RoleButton).Label(label).Focusable().OnClick(fn).Children(func() {
 		glyphTint(key, 22, "#007AFF")
-		ui.Text(label).Style(s.FontSize(12), s.TextColor(accent), s.FontWeight(s.Medium), s.LineHeight(1.15))
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(ink), s.FontWeight(s.Medium), s.LineHeight(1.15))
 	})
 }
 
@@ -1271,9 +1269,6 @@ func (a *app) ensureCar() bool {
 	if a.car != nil {
 		return true
 	}
-	if !a.prepareCarModel() {
-		return false
-	}
 	stage, err := phone.NewCarStage()
 	if err != nil {
 		return false
@@ -1283,7 +1278,7 @@ func (a *app) ensureCar() bool {
 	return true
 }
 
-// armCarMask lifts the loading cover once, a few seconds
+// armCarMask lifts the static-frame cover once, a few seconds
 // after the stage is created (model fetch/parse/first frame).
 // Guarded so renders never spawn extra timers; removal goes
 // through the signal only, never a full redraw, so the native
@@ -1300,11 +1295,9 @@ func (a *app) armCarMask() {
 	}()
 }
 
-// carMaskOverlay is the opaque white cover + loading text drawn
-// in the Go layer over the WebView stage while the model loads.
-// No static car frame: swapping a still image for the live model
-// read as jitter. PassThrough keeps orbit touches reaching the
-// stage.
+// carMaskOverlay is the opaque white cover + static car frame
+// drawn in the Go layer over the WebView stage while the model
+// loads. PassThrough keeps orbit touches reaching the stage.
 func (a *app) carMaskOverlay() {
 	ui.Dynamic(func() {
 		if !a.carMask.Get() {
@@ -1314,33 +1307,6 @@ func (a *app) carMaskOverlay() {
 			text("正在加载车模", 13, soft, s.Regular)
 		})
 	})
-}
-
-// carModelName is the current vehicle's series (e.g. 001 / 7X).
-func (a *app) carModelName() string {
-	if len(a.vehicles) == 0 || a.index >= len(a.vehicles) {
-		return ""
-	}
-	return a.vehicles[a.index].Model
-}
-
-func (a *app) is7X() bool {
-	m := strings.ToUpper(a.carModelName())
-	return strings.Contains(m, "7X")
-}
-
-func (a *app) carLabel() string {
-	if a.is7X() {
-		return "极氪 7X，拖动旋转车模，双指缩放，双击复位"
-	}
-	return "极氪 001，拖动旋转车模，双指缩放，双击复位"
-}
-
-func (a *app) modelHint() string {
-	if a.is7X() {
-		return "极氪 7X · "
-	}
-	return ""
 }
 
 func (a *app) modelPage() {
@@ -1364,7 +1330,6 @@ func (a *app) modelPage() {
 		})
 		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(24), s.Justify(s.Center)).Children(func() {
 			ui.Row().Style(s.Background(well), s.Radius(999), s.Padding(5, 12)).Children(func() {
-				ui.Text(a.modelHint()).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LineHeight(1.15))
 				ui.Text("拖动旋转 · 双指缩放 · 双击复位").Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LineHeight(1.15))
 			})
 		})
