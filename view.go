@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"fmt"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -35,18 +34,6 @@ var (
 	full   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	across = s.Of(s.Width(s.Fill), s.Align(s.Center))
 )
-
-//go:embed car.png
-var carPNG []byte
-
-var carBmp *ui.Bitmap
-
-func carBitmap() *ui.Bitmap {
-	if carBmp == nil {
-		carBmp, _ = ui.DecodeBitmap(carPNG)
-	}
-	return carBmp
-}
 
 func text(v string, size float32, col s.Color, weight s.Weight) {
 	ui.Text(v).Style(s.TextColor(col), s.FontSize(size), s.FontWeight(weight))
@@ -443,7 +430,7 @@ func (a *app) hero(d z.Status) {
 			}
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).AccessHidden(true)
 			if a.ensureCar() {
-				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label("极氪 001，拖动旋转车模，双指缩放，双击复位")
+				ui.NativeView(a.car).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Label(a.carLabel())
 				a.carMaskOverlay()
 			}
 		})
@@ -1293,7 +1280,7 @@ func (a *app) ensureCar() bool {
 	return true
 }
 
-// armCarMask lifts the static-frame cover once, a few seconds
+// armCarMask lifts the loading cover once, a few seconds
 // after the stage is created (model fetch/parse/first frame).
 // Guarded so renders never spawn extra timers; removal goes
 // through the signal only, never a full redraw, so the native
@@ -1310,20 +1297,47 @@ func (a *app) armCarMask() {
 	}()
 }
 
-// carMaskOverlay is the opaque white cover + static car frame
-// drawn in the Go layer over the WebView stage while the model
-// loads. PassThrough keeps orbit touches reaching the stage.
+// carMaskOverlay is the opaque white cover + loading text drawn
+// in the Go layer over the WebView stage while the model loads.
+// No static car frame: swapping a still image for the live model
+// read as jitter. PassThrough keeps orbit touches reaching the
+// stage.
 func (a *app) carMaskOverlay() {
 	ui.Dynamic(func() {
 		if !a.carMask.Get() {
 			return
 		}
-		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg)).PassThrough(true).AccessHidden(true).Children(func() {
-			if bmp := carBitmap(); bmp != nil {
-				ui.Image(bmp).Fit(ui.Contain).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).AccessHidden(true)
-			}
+		ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(bg), s.Align(s.Center), s.Justify(s.Center)).PassThrough(true).AccessHidden(true).Children(func() {
+			text("正在加载车模", 13, soft, s.Regular)
 		})
 	})
+}
+
+// carModelName is the current vehicle's series (e.g. 001 / 7X).
+func (a *app) carModelName() string {
+	if len(a.vehicles) == 0 || a.index >= len(a.vehicles) {
+		return ""
+	}
+	return a.vehicles[a.index].Model
+}
+
+func (a *app) is7X() bool {
+	m := strings.ToUpper(a.carModelName())
+	return strings.Contains(m, "7X")
+}
+
+func (a *app) carLabel() string {
+	if a.is7X() {
+		return "极氪 7X，拖动旋转车模，双指缩放，双击复位"
+	}
+	return "极氪 001，拖动旋转车模，双指缩放，双击复位"
+}
+
+func (a *app) modelHint() string {
+	if a.is7X() {
+		return "极氪 7X · "
+	}
+	return ""
 }
 
 func (a *app) modelPage() {
@@ -1347,6 +1361,10 @@ func (a *app) modelPage() {
 		})
 		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(24), s.Justify(s.Center)).Children(func() {
 			ui.Row().Style(s.Background(well), s.Radius(999), s.Padding(5, 12)).Children(func() {
+				ui.Text(a.modelHint()).Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LineHeight(1.15))
+				if a.is7X() {
+					ui.Text("导入 7X 车模").Style(s.FontSize(12), s.TextColor(ink), s.FontWeight(s.Medium)).OnClick(func() { a.car.ImportModel() })
+				}
 				ui.Text("拖动旋转 · 双指缩放 · 双击复位").Style(s.FontSize(12), s.TextColor(soft), s.FontWeight(s.Medium), s.LineHeight(1.15))
 			})
 		})

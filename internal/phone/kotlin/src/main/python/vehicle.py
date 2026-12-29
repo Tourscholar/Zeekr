@@ -225,7 +225,8 @@ def _private_names(vehicles):
         label = ''
         if nick and nick != plate and nick != vin and (not plate or plate not in nick) and (not vin or vin not in nick):
             label = nick
-        result.append({'ID': v.vin, 'Name': label})
+        model = str(meta.get('model') or meta.get('series') or '').strip()
+        result.append({'ID': v.vin, 'Name': label, 'Model': model})
     return result
 
 

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-type Vehicle struct{ ID, Name string }
+type Vehicle struct{ ID, Name, Model string }
 
 // Status uses percent, km, Celsius, kW, minutes, km/h and kPa.
 // Missing measurements stay nil. Updated uses RFC3339 or the zero time.

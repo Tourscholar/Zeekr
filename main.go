@@ -23,7 +23,7 @@ type app struct {
 	// car is the live 3D stage (WebView) in the fixed home hero,
 	// reused by the full-screen model page.
 	car                        phone.CarStage
-	// carMask covers the WebView stage with the static car frame
+	// carMask covers the WebView stage with a white loading cover
 	// until the model has had time to load: the native WebView
 	// surface is opaque black from creation until its first
 	// frame, and no page/host background reaches it. The Go
