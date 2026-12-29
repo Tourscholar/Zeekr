@@ -80,7 +80,7 @@ func (a *app) prepareCarModel() bool {
 	imported := filepath.Join(nb, "local-model.glb")
 	marker := filepath.Join(nb, "car-model.txt")
 	if !a.is7X() {
-		a.installCarModelBytes(model001GLB, imported, marker, "001mi")
+		a.installCarModelBytes(model001GLB, imported, marker, "001mi-r2")
 		return true
 	}
 	cache := a.carCachePath()
@@ -199,7 +199,7 @@ func (a *app) publishCarState() {
 		}
 		return
 	}
-	a.installCarModelBytes(model001GLB, filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"), "001mi")
+	a.installCarModelBytes(model001GLB, filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"), "001mi-r2")
 }
 
 // patchDoorRotations sets Door_*/Glass_* node Y rotations in a GLB

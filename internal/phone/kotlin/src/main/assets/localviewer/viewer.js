@@ -141,8 +141,8 @@ async function start() {
     if (!node.isMesh) return;
     for (const mat of [].concat(node.material || [])) {
       if (/^car_paint_/.test(mat.name || '')) {
-        mat.metalness = 0.05;
-        mat.roughness = Math.max(mat.roughness || 0, 0.42);
+        mat.metalness = 0;
+        mat.roughness = Math.max(mat.roughness || 0, 0.38);
       }
     }
   });
@@ -178,7 +178,7 @@ async function start() {
   glow.position.y = groundY - radius * 0.002;
   scene.add(glow);
   model.traverse(node => { if (node.isMesh) node.castShadow = true; });
-  scene.add(model, new Three.HemisphereLight(0xffffff, 0xb8c0cc, 1.6));
+  scene.add(model, new Three.HemisphereLight(0xffffff, 0xd8d2c8, 2.7), new Three.AmbientLight(0xffffff, 0.55));
   const key = new Three.DirectionalLight(0xffffff, 2.35);
   key.position.set(radius * 1.4, radius * 2.2, radius * 0.9);
   key.castShadow = true;
@@ -193,8 +193,8 @@ async function start() {
   key.shadow.normalBias = radius * 0.008;
   key.shadow.radius = 6;
   scene.add(key);
-  for (const [x,y,z] of [[-3,2,-4], [0,1,5]]) {
-    const fill = new Three.DirectionalLight(0xeaf2ff, 0.9);
+  for (const [x,y,z] of [[-3,2,-4], [0,1,5], [3,1,4], [-3,1,4]]) {
+    const fill = new Three.DirectionalLight(0xfff4e6, 1.35);
     fill.position.set(x * radius, y * radius, z * radius);
     scene.add(fill);
   }
@@ -203,7 +203,7 @@ async function start() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = 2; // PCFSoftShadowMap
   renderer.toneMapping = Three.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.32;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const camera = new Three.PerspectiveCamera(38, 1, radius / 1000, radius * 150);
   const controls = new Three.OrbitControls(camera, canvas);
