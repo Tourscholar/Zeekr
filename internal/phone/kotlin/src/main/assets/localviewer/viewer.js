@@ -133,6 +133,19 @@ async function start() {
   const radius = size.length() / 2;
   check(Number.isFinite(radius) && radius > 0);
   model.position.sub(box.getCenter(new Three.Vector3()));
+  // Official-model paint is metallic 0.5 with no environment map in
+  // this viewer, so light colours (e.g. morning-mist beige) render
+  // near black. Drop paint metalness so diffuse light shows the
+  // actual colour; keep clearcoat for the glossy highlight.
+  model.traverse(node => {
+    if (!node.isMesh) return;
+    for (const mat of [].concat(node.material || [])) {
+      if (/^car_paint_/.test(mat.name || '')) {
+        mat.metalness = 0.05;
+        mat.roughness = Math.max(mat.roughness || 0, 0.42);
+      }
+    }
+  });
   const scene = new Three.Scene();
   // Showroom stage: seamless ground disc with a real contact shadow, so the
   // car sits on the page instead of floating over a CSS ellipse.
@@ -190,6 +203,7 @@ async function start() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = 2; // PCFSoftShadowMap
   renderer.toneMapping = Three.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const camera = new Three.PerspectiveCamera(38, 1, radius / 1000, radius * 150);
   const controls = new Three.OrbitControls(camera, canvas);
