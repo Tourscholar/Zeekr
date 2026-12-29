@@ -242,9 +242,25 @@ async function start() {
   // the hinge Y axis. Front of car is -Z, doors extend +Z from the
   // hinge, so left doors open with negative Y rotation, right positive.
   const doorNodes = {};
+  const doorBase = {}; // canonical base Y angle (0 or pi) per node
   model.traverse(node => {
-    if (/^(Door|Glass)_(LF|RF|LB|RB)$/.test(node.name)) doorNodes[node.name] = node;
+    if (!/^(Door|Glass)_(LF|RF|LB|RB)$/.test(node.name)) return;
+    // Glass that is a child of a door follows it; never rotate twice.
+    if (node.name.startsWith('Glass_')) {
+      let p = node.parent, underDoor = false;
+      while (p) { if (/^Door_/.test(p.name || '')) { underDoor = true; break; } p = p.parent; }
+      if (underDoor) return;
+    }
+    doorNodes[node.name] = node;
+    const q = node.quaternion;
+    doorBase[node.name] = Math.round(2 * Math.atan2(q.y, q.w) / Math.PI) * Math.PI;
   });
+  const relAngle = (name, qy, qw) => {
+    let a = 2 * Math.atan2(qy, qw) - (doorBase[name] || 0);
+    while (a > Math.PI) a -= 2 * Math.PI;
+    while (a < -Math.PI) a += 2 * Math.PI;
+    return a;
+  };
   const doorTarget = { LF: 0, RF: 0, LB: 0, RB: 0 };
   const doorAngle = { LF: 0, RF: 0, LB: 0, RB: 0 };
   const OPEN = 0.72; // ~41 degrees
@@ -257,7 +273,10 @@ async function start() {
       else doorAngle[k] = doorTarget[k];
       for (const part of ['Door_', 'Glass_']) {
         const n = doorNodes[part + k];
-        if (n) n.rotation.y = doorAngle[k];
+        if (n) {
+          const total = (doorBase[part + k] || 0) + doorAngle[k];
+          n.quaternion.set(0, Math.sin(total / 2), 0, Math.cos(total / 2));
+        }
       }
     }
     render();
@@ -282,7 +301,7 @@ async function start() {
   // angles, and reload if the model itself changed (001 <-> 7X).
   for (const k of Object.keys(doorTarget)) {
     const n = doorNodes['Door_' + k];
-    if (n) doorAngle[k] = doorTarget[k] = n.rotation.y;
+    if (n) doorAngle[k] = doorTarget[k] = relAngle('Door_' + k, n.quaternion.y, n.quaternion.w);
   }
   const nodeSignature = Object.keys(doorNodes).sort().join(',');
   let polling = false;
@@ -303,7 +322,7 @@ async function start() {
       for (const n of doc.nodes || []) {
         const m = /^Door_(LF|RF|LB|RB)$/.exec(n.name || '');
         if (!m || !Array.isArray(n.rotation)) continue;
-        const angle = 2 * Math.atan2(n.rotation[1] || 0, n.rotation[3] ?? 1);
+        const angle = relAngle(n.name, n.rotation[1] || 0, n.rotation[3] ?? 1);
         if (Math.abs(angle - doorTarget[m[1]]) > 0.01) { doorTarget[m[1]] = angle; changed = true; }
       }
       if (changed && !doorAnimating) { doorAnimating = true; requestAnimationFrame(doorStep); }

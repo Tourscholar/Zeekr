@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -40,6 +41,11 @@ const (
 	doorOpenAngle = 0.72 // ~41 degrees, matches viewer.js
 )
 
+// Official-site 001 (2025, 晨雾米 + black roof) exported GLB, embedded
+// in the APK only; it is not committed to the public repo.
+//go:embed model001.glb
+var model001GLB []byte
+
 var model7XURLs = []string{
 	"https://raw.githubusercontent.com/tufeikafei/zeekr-7x-card/main/zeekr-7x-glacier-v213.glb",
 	"https://cdn.jsdelivr.net/gh/tufeikafei/zeekr-7x-card@main/zeekr-7x-glacier-v213.glb",
@@ -74,10 +80,7 @@ func (a *app) prepareCarModel() bool {
 	imported := filepath.Join(nb, "local-model.glb")
 	marker := filepath.Join(nb, "car-model.txt")
 	if !a.is7X() {
-		if b, err := os.ReadFile(marker); err == nil && string(b) == "7x" {
-			_ = os.Remove(imported)
-			_ = os.Remove(marker)
-		}
+		a.installCarModelBytes(model001GLB, imported, marker, "001mi")
 		return true
 	}
 	cache := a.carCachePath()
@@ -142,13 +145,17 @@ func (a *app) installCarModel(cache, imported, marker string) {
 	if err != nil {
 		return
 	}
+	a.installCarModelBytes(data, imported, marker, "7x")
+}
+
+func (a *app) installCarModelBytes(data []byte, imported, marker, tag string) {
 	patched, err := patchDoorRotations(data, a.doorOpen())
 	if err != nil {
 		patched = data
 	}
 	tmp := imported + ".part"
 	if os.WriteFile(tmp, patched, 0o600) == nil && os.Rename(tmp, imported) == nil {
-		_ = os.WriteFile(marker, []byte("7x"), 0o600)
+		_ = os.WriteFile(marker, []byte(tag), 0o600)
 	}
 }
 
@@ -192,16 +199,7 @@ func (a *app) publishCarState() {
 		}
 		return
 	}
-	// 001: patch the host-cached model in place if it has door nodes.
-	saved := filepath.Join(nb, "001-0e95127f.glb")
-	if data, err := os.ReadFile(saved); err == nil {
-		if patched, err := patchDoorRotations(data, a.doorOpen()); err == nil {
-			tmp := saved + ".part"
-			if os.WriteFile(tmp, patched, 0o600) == nil {
-				_ = os.Rename(tmp, saved)
-			}
-		}
-	}
+	a.installCarModelBytes(model001GLB, filepath.Join(nb, "local-model.glb"), filepath.Join(nb, "car-model.txt"), "001mi")
 }
 
 // patchDoorRotations sets Door_*/Glass_* node Y rotations in a GLB
@@ -221,10 +219,41 @@ func patchDoorRotations(glb []byte, open map[string]bool) ([]byte, error) {
 		return nil, err
 	}
 	nodes, _ := doc["nodes"].([]any)
-	found := false
+	// Glass_* that are children of a Door_* follow the door; rotating
+	// them again would double the angle (official 001 model).
+	doorChild := map[int]bool{}
+	var mark func(i int)
+	mark = func(i int) {
+		if i < 0 || i >= len(nodes) || doorChild[i] {
+			return
+		}
+		doorChild[i] = true
+		node, _ := nodes[i].(map[string]any)
+		kids, _ := node["children"].([]any)
+		for _, k := range kids {
+			if f, ok := k.(float64); ok {
+				mark(int(f))
+			}
+		}
+	}
 	for _, raw := range nodes {
 		node, _ := raw.(map[string]any)
+		if name, _ := node["name"].(string); len(name) == 7 && name[:5] == "Door_" {
+			kids, _ := node["children"].([]any)
+			for _, k := range kids {
+				if f, ok := k.(float64); ok {
+					mark(int(f))
+				}
+			}
+		}
+	}
+	found := false
+	for idx, raw := range nodes {
+		node, _ := raw.(map[string]any)
 		name, _ := node["name"].(string)
+		if len(name) == 8 && name[:6] == "Glass_" && doorChild[idx] {
+			continue
+		}
 		if !((len(name) == 7 && name[:5] == "Door_") || (len(name) == 8 && name[:6] == "Glass_")) {
 			continue
 		}
@@ -241,7 +270,18 @@ func patchDoorRotations(glb []byte, open map[string]bool) ([]byte, error) {
 				angle = -angle
 			}
 		}
-		node["rotation"] = []float64{0, math.Sin(angle / 2), 0, math.Cos(angle / 2)}
+		// Preserve the node's base Y rotation (official 001 doors
+		// sit at 180 degrees): canonical base is the nearest
+		// multiple of pi, so re-patching an already-open door is
+		// idempotent. Final = base quaternion x delta Y rotation.
+		base := 0.0
+		if rot, ok := node["rotation"].([]any); ok && len(rot) == 4 {
+			qy, _ := rot[1].(float64)
+			qw, _ := rot[3].(float64)
+			base = math.Round(2*math.Atan2(qy, qw)/math.Pi) * math.Pi
+		}
+		total := base + angle
+		node["rotation"] = []float64{0, math.Sin(total / 2), 0, math.Cos(total / 2)}
 	}
 	if !found {
 		return nil, errNoDoors
